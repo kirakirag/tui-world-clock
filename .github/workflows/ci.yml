@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run Unit Tests
+        run: |
+          xcodebuild \
+            -project TUIWorldClock.xcodeproj \
+            -scheme TUIWorldClock \
+            -destination "platform=macOS" \
+            -derivedDataPath build/DerivedData \
+            test
+
+      - name: Build Universal Release
+        run: |
+          xcodebuild \
+            -project TUIWorldClock.xcodeproj \
+            -scheme TUIWorldClock \
+            -configuration Release \
+            -derivedDataPath build/DerivedData \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: Package App Artifact
+        run: |
+          mkdir -p dist
+          ditto -c -k --keepParent \
+            build/DerivedData/Build/Products/Release/TUIWorldClock.app \
+            dist/TUIWorldClock-macos-universal.zip
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TUIWorldClock-macos-universal
+          path: dist/TUIWorldClock-macos-universal.zip
