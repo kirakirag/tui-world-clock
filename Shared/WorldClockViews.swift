@@ -50,15 +50,15 @@ public struct WorldClockWidgetView: View {
 
     public var body: some View {
         let rows: [ClockRowModel] = switch family {
-        case .systemSmall: data.rows(limit: 3)
-        case .systemLarge: data.rows(limit: 6)
-        default: data.rows(limit: 4)
+        case .systemSmall: data.rows(limit: 4)
+        case .systemLarge: data.rows(limit: 8)
+        default: data.rows(limit: 6)
         }
 
-        TUIBox(title: "clock", palette: palette, isFullColor: isFullColor) {
+        Group {
             if rows.isEmpty {
-                Text("edit widget")
-                    .font(.system(size: 11, weight: .regular, design: .monospaced))
+                Text("Click to add cities")
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
             } else {
                 switch family {
@@ -81,63 +81,13 @@ public struct WorldClockWidgetView: View {
                 }
             }
         }
-        .padding(10)
+        .padding(.horizontal, family == .systemSmall ? 14 : 18)
+        .padding(.vertical, family == .systemSmall ? 12 : 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-// MARK: - Minimal TUI Box (border with title set into it)
-
-private struct TUIBox<Content: View>: View {
-    let title: String
-    let palette: TUIPalette
-    let isFullColor: Bool
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            // Border with true transparent notch cut out behind the title (works on Liquid Glass & solid themes)
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(
-                        isFullColor ? palette.line2 : Color.primary.opacity(0.32),
-                        lineWidth: 1
-                    )
-                    .padding(.top, 6)
-
-                Text(title)
-                    .font(.system(size: 10, weight: .regular, design: .monospaced))
-                    .padding(.horizontal, 5)
-                    .foregroundStyle(.clear)
-                    .background(Color.black)
-                    .blendMode(.destinationOut)
-                    .padding(.leading, 12)
-                    .frame(height: 12)
-            }
-            .compositingGroup()
-
-            VStack(spacing: 0) {
-                HStack {
-                    Text(title)
-                        .font(.system(size: 10, weight: .regular, design: .monospaced))
-                        .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
-                        .padding(.horizontal, 5)
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 12)
-
-                content()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 6)
-                    .padding(.bottom, 10)
-            }
-        }
-    }
-}
-
-// MARK: - Small (3 Cities)
+// MARK: - Small (4 Cities)
 
 private struct SmallListView: View {
     let rows: [ClockRowModel]
@@ -145,21 +95,27 @@ private struct SmallListView: View {
     let isFullColor: Bool
 
     var body: some View {
-        VStack(spacing: rows.count <= 2 ? 18 : 14) {
+        let rowSpacing: CGFloat = switch rows.count {
+        case ...2: 18
+        case 3: 14
+        default: 10
+        }
+
+        VStack(spacing: rowSpacing) {
             ForEach(rows) { row in
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(row.city.code)
-                        .font(.system(size: 12, weight: row.isLocal ? .bold : .medium, design: .monospaced))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(
                             isFullColor
                                 ? (row.isLocal ? palette.accent : palette.dim)
-                                : Color.primary
+                                : (row.isLocal ? Color.primary : Color.secondary)
                         )
                         .widgetAccentable(row.isLocal)
 
                     if let delta = row.dayDeltaLabel {
                         Text(delta)
-                            .font(.system(size: 9, weight: .regular, design: .monospaced))
+                            .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(isFullColor ? palette.faint : Color.secondary)
                     }
 
@@ -167,15 +123,15 @@ private struct SmallListView: View {
 
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
                         Text(row.timeDigits)
-                            .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 14.5, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(isFullColor ? palette.fg : Color.primary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
 
                         if let meridiem = row.meridiem {
-                            Text(meridiem.prefix(1).lowercased())
-                                .font(.system(size: 10, weight: .regular, design: .monospaced))
+                            Text(meridiem)
+                                .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
                         }
                     }
@@ -188,7 +144,7 @@ private struct SmallListView: View {
     }
 }
 
-// MARK: - Medium (4 Cities)
+// MARK: - Medium (Up to 6 Cities)
 
 private struct MediumListView: View {
     let rows: [ClockRowModel]
@@ -197,11 +153,26 @@ private struct MediumListView: View {
     let isFullColor: Bool
 
     var body: some View {
-        VStack(spacing: rows.count <= 2 ? 18 : (rows.count == 3 ? 14 : 11)) {
+        let isDense = rows.count >= 6
+        let isFive = rows.count == 5
+        let rowSpacing: CGFloat = switch rows.count {
+        case ...2: 18
+        case 3: 15
+        case 4: 11
+        case 5: 7.5
+        default: 5
+        }
+        let nameSize: CGFloat = isDense ? 13 : (isFive ? 14 : 15)
+        let offsetSize: CGFloat = isDense ? 11 : (isFive ? 11.5 : 12.5)
+        let timeSize: CGFloat = isDense ? 13.5 : (isFive ? 14.5 : 16)
+        let meridiemSize: CGFloat = isDense ? 10 : (isFive ? 10.5 : 11.5)
+        let timeWidth: CGFloat = showMeridiem ? (isDense ? 66 : 76) : (isDense ? 46 : 52)
+
+        VStack(spacing: rowSpacing) {
             ForEach(rows) { row in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(row.city.name)
-                        .font(.system(size: 12.5, weight: row.isLocal ? .semibold : .regular, design: .monospaced))
+                        .font(.system(size: nameSize, weight: .semibold))
                         .foregroundStyle(
                             isFullColor
                                 ? (row.isLocal ? palette.accent : palette.fg)
@@ -215,29 +186,29 @@ private struct MediumListView: View {
 
                     if let delta = row.dayDeltaLabel {
                         Text(delta)
-                            .font(.system(size: 10, weight: .regular, design: .monospaced))
+                            .font(.system(size: offsetSize - 1, weight: .medium))
                             .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
                     }
 
                     Text(row.offsetLabel)
-                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .font(.system(size: offsetSize, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(isFullColor ? palette.faint : Color.secondary)
                         .frame(minWidth: 34, alignment: .trailing)
 
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text(row.timeDigits)
-                            .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                            .font(.system(size: timeSize, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(isFullColor ? palette.fg : Color.primary)
 
                         if showMeridiem, let meridiem = row.meridiem {
                             Text(meridiem)
-                                .font(.system(size: 10, weight: .regular, design: .monospaced))
+                                .font(.system(size: meridiemSize, weight: .medium))
                                 .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
                         }
                     }
-                    .frame(width: showMeridiem ? 68 : 48, alignment: .trailing)
+                    .frame(width: timeWidth, alignment: .trailing)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(row.accessibilityLabel)
@@ -247,7 +218,7 @@ private struct MediumListView: View {
     }
 }
 
-// MARK: - Large (6 Cities)
+// MARK: - Large (8 Cities)
 
 private struct LargeListView: View {
     let rows: [ClockRowModel]
@@ -260,13 +231,13 @@ private struct LargeListView: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 {
                     Rectangle()
-                        .fill(isFullColor ? palette.line : Color.primary.opacity(0.14))
+                        .fill(isFullColor ? palette.line : Color.primary.opacity(0.16))
                         .frame(height: 0.5)
                 }
 
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(row.city.name)
-                        .font(.system(size: 14, weight: row.isLocal ? .semibold : .regular, design: .monospaced))
+                        .font(.system(size: 15.5, weight: .semibold))
                         .foregroundStyle(
                             isFullColor
                                 ? (row.isLocal ? palette.accent : palette.fg)
@@ -280,32 +251,32 @@ private struct LargeListView: View {
 
                     if let delta = row.dayDeltaLabel {
                         Text(delta)
-                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
                     }
 
                     Text(row.offsetLabel)
-                        .font(.system(size: 11.5, weight: .regular, design: .monospaced))
+                        .font(.system(size: 13, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(isFullColor ? palette.faint : Color.secondary)
                         .frame(minWidth: 38, alignment: .trailing)
 
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(row.timeDigits)
-                            .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 17, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(isFullColor ? palette.fg : Color.primary)
 
                         if showMeridiem, let meridiem = row.meridiem {
                             Text(meridiem)
-                                .font(.system(size: 11, weight: .regular, design: .monospaced))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
                         }
                     }
-                    .frame(width: showMeridiem ? 80 : 56, alignment: .trailing)
+                    .frame(width: showMeridiem ? 84 : 58, alignment: .trailing)
                 }
-                .frame(height: rows.count >= 5 ? nil : 52)
-                .frame(maxHeight: rows.count >= 5 ? .infinity : 52)
+                .padding(.vertical, rows.count >= 6 ? 6 : 12)
+                .frame(maxHeight: rows.count >= 6 ? .infinity : nil)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(row.accessibilityLabel)
             }

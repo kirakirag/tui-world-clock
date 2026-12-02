@@ -4,26 +4,22 @@ public struct ClockPreferences: Codable, Equatable, Sendable {
     public var cityIDs: [String]
     public var timeFormat: TimeFormatOption
     public var theme: TUIThemeID
-    public var glass: Bool
 
     public init(
         cityIDs: [String] = CityTimezone.defaultCities.map(\.id),
         timeFormat: TimeFormatOption = .twelveHour,
-        theme: TUIThemeID = .dark,
-        glass: Bool = false
+        theme: TUIThemeID = .dark
     ) {
         self.cityIDs = cityIDs
         self.timeFormat = timeFormat
         self.theme = theme
-        self.glass = glass
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         cityIDs = try container.decodeIfPresent([String].self, forKey: .cityIDs) ?? CityTimezone.defaultCities.map(\.id)
         timeFormat = try container.decodeIfPresent(TimeFormatOption.self, forKey: .timeFormat) ?? .twelveHour
-        theme = try container.decodeIfPresent(TUIThemeID.self, forKey: .theme) ?? .dark
-        glass = try container.decodeIfPresent(Bool.self, forKey: .glass) ?? false
+        theme = (try? container.decodeIfPresent(TUIThemeID.self, forKey: .theme)) ?? .dark
     }
 
     public var resolvedCities: [CityTimezone] {
