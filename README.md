@@ -10,8 +10,8 @@ A minimal, native macOS WidgetKit world clock with terminal box-border aesthetic
 
 - **Intuitive & Uncluttered** — just cities, relative offsets (`-6h`, `±0h`), optional day-shift markers (`+1d` / `-1d`), and crisp tabular times inside a single TUI box border.
 - **Native macOS WidgetKit** — Small (3 zones), Medium (4 zones), and Large (6 zones) with macOS tinted/monochrome desktop rendering (`widgetRenderingMode`) and VoiceOver labels.
-- **Companion App + Auto-Sync** — open **TUI World Clock** to search/add (`⌘K`), remove, or reorder cities, toggle `12h`/`24h` (`⌘F`), and cycle themes (`⌘T`) with live responsive widget previews. Changes persist to `~/Library/Application Support/TUIWorldClock/preferences.json` and sync automatically to all Desktop widgets.
-- **Per-Widget Overrides** (`AppIntentConfiguration`) — right-click any widget → **Edit Widget** to override cities, `12h`/`24h`, or theme for that specific widget.
+- **Companion App + Auto-Sync** — open **TUI World Clock** to search/toggle cities (`⌘K`, arrow keys + `Enter`), reorder/remove, toggle `12h`/`24h` (`⌘F`), toggle tinted **Liquid Glass** (`⌘G`), and cycle all 9 themes (`⌘T`) with live `small` / `medium` / `large` previews. Changes sync automatically to all Desktop widgets.
+- **Per-Widget Overrides** (`AppIntentConfiguration`) — right-click any widget → **Edit Widget** to override cities, `12h`/`24h`, theme, or surface (`Solid` / `Liquid Glass`) per widget.
 - **Zero Background Daemon** — pre-generates 60 exact `:00`-aligned minute timeline entries per batch (~1 extension wakeup/hour).
 - **Zero Dependencies** — pure Swift 6 (`SwiftUI`, `WidgetKit`, `AppIntents`, `Foundation`) with strict concurrency and warnings-as-errors.
 
