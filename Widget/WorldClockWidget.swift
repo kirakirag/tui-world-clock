@@ -6,6 +6,7 @@ struct WorldClockTimelineEntry: TimelineEntry, Sendable {
     let cities: [CityTimezone]
     let timeFormat: TimeFormatOption
     let theme: TUIThemeID
+    let isGlass: Bool
 
     var snapshotData: WorldClockSnapshotData {
         WorldClockSnapshotData(
@@ -24,7 +25,8 @@ struct WorldClockTimelineProvider: AppIntentTimelineProvider {
             date: .now,
             cities: prefs.resolvedCities,
             timeFormat: prefs.timeFormat,
-            theme: prefs.theme
+            theme: prefs.theme,
+            isGlass: prefs.glass
         )
     }
 
@@ -55,7 +57,8 @@ struct WorldClockTimelineProvider: AppIntentTimelineProvider {
             date: date,
             cities: configuration.resolveCities(appDefaults: prefs.resolvedCities),
             timeFormat: configuration.timeFormat.resolve(fallback: prefs.timeFormat),
-            theme: configuration.theme.resolve(fallback: prefs.theme)
+            theme: configuration.theme.resolve(fallback: prefs.theme),
+            isGlass: configuration.surface.resolve(fallback: prefs.glass)
         )
     }
 }
@@ -68,7 +71,14 @@ struct WorldClockWidgetEntryView: View {
     var body: some View {
         WorldClockWidgetView(data: entry.snapshotData, family: family)
             .containerBackground(for: .widget) {
-                entry.theme.palette.bg
+                if entry.isGlass {
+                    ZStack {
+                        Rectangle().fill(.ultraThinMaterial)
+                        entry.theme.palette.bg.opacity(entry.theme.isLight ? 0.48 : 0.58)
+                    }
+                } else {
+                    entry.theme.palette.bg
+                }
             }
     }
 }

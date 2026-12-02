@@ -12,9 +12,12 @@ test:
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination "platform=macOS" -derivedDataPath $(DERIVED_DATA) test
 
 install: build
+	-killall TUIWorldClock 2>/dev/null || true
 	rm -rf /Applications/TUIWorldClock.app
 	cp -R "$(APP_PATH)" /Applications/TUIWorldClock.app
-	@echo "Installed /Applications/TUIWorldClock.app — launch once to register the widget, then right-click Desktop -> Edit Widgets..."
+	/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R /Applications/TUIWorldClock.app
+	pluginkit -a /Applications/TUIWorldClock.app/Contents/PlugIns/TUIWorldClockWidget.appex
+	@echo "Installed /Applications/TUIWorldClock.app — launch once, then right-click Desktop -> Edit Widgets..."
 
 release:
 	./scripts/build-release.sh

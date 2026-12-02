@@ -155,15 +155,17 @@ final class ClockFormattingTests: XCTestCase {
     }
 
     func testClockPreferencesCodableAndResolution() throws {
-        let prefs = ClockPreferences(
-            cityIDs: ["tyo", "lon", "invalid-id", "none"],
+        var prefs = ClockPreferences(
+            cityIDs: ["tyo", "Asia/Tokyo", "lon", "mow", "kul", "invalid-id", "none"],
             timeFormat: .twentyFourHour,
             theme: .phosphor
         )
+        prefs.normalize()
         let encoded = try JSONEncoder().encode(prefs)
         let decoded = try JSONDecoder().decode(ClockPreferences.self, from: encoded)
 
         XCTAssertEqual(decoded, prefs)
-        XCTAssertEqual(decoded.resolvedCities.map(\.code), ["TYO", "LON"])
+        XCTAssertEqual(decoded.cityIDs, ["Asia/Tokyo", "Europe/London", "Europe/Moscow", "Asia/Kuala_Lumpur"])
+        XCTAssertEqual(decoded.resolvedCities.map(\.code), ["TYO", "LON", "MOW", "KUL"])
     }
 }

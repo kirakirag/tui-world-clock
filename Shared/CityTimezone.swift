@@ -306,6 +306,10 @@ public struct CityTimezone: Identifiable, Hashable, Sendable, Codable {
         catalogByID[id]
     }
 
+    public static func canonicalID(for id: String) -> String {
+        catalogByID[id]?.id ?? id
+    }
+
     public static func search(_ query: String) -> [CityTimezone] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return pickerOptions }

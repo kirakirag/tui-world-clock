@@ -102,6 +102,27 @@ enum ThemeAppEnum: String, AppEnum, Sendable {
     }
 }
 
+enum GlassModeAppEnum: String, AppEnum, Sendable {
+    case appDefault
+    case solid
+    case liquidGlass
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Surface"
+    static let caseDisplayRepresentations: [GlassModeAppEnum: DisplayRepresentation] = [
+        .appDefault: "Use App Setting",
+        .solid: "Solid",
+        .liquidGlass: "Liquid Glass"
+    ]
+
+    func resolve(fallback: Bool) -> Bool {
+        switch self {
+        case .appDefault: return fallback
+        case .solid: return false
+        case .liquidGlass: return true
+        }
+    }
+}
+
 struct WorldClockConfigurationIntent: WidgetConfigurationIntent, Sendable {
     static let title: LocalizedStringResource = "World Clock"
     static let description = IntentDescription("Uses your TUI World Clock app settings by default, or override per widget.")
@@ -129,6 +150,9 @@ struct WorldClockConfigurationIntent: WidgetConfigurationIntent, Sendable {
 
     @Parameter(title: "Theme", default: .appDefault)
     var theme: ThemeAppEnum
+
+    @Parameter(title: "Surface", default: .appDefault)
+    var surface: GlassModeAppEnum
 
     func resolveCities(appDefaults: [CityTimezone]) -> [CityTimezone] {
         let overrides: [CityEntity?] = [city1, city2, city3, city4, city5, city6]

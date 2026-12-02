@@ -13,10 +13,9 @@ struct TUIWorldClockApp: App {
 }
 
 private enum PreviewMode: String, CaseIterable, Identifiable {
-    case medium
     case small
+    case medium
     case large
-    case all
 
     var id: String { rawValue }
 
@@ -36,6 +35,15 @@ private struct CompanionAppView: View {
 
     private var activeCities: [CityTimezone] {
         prefs.resolvedCities
+    }
+
+    private var isSearching: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func isAdded(_ city: CityTimezone) -> Bool {
+        let canonical = CityTimezone.canonicalID(for: city.id)
+        return prefs.cityIDs.contains { CityTimezone.canonicalID(for: $0) == canonical }
     }
 
     private var searchResults: [CityTimezone] {
@@ -69,16 +77,27 @@ private struct CompanionAppView: View {
             .padding(.bottom, 12)
             .frame(minWidth: 660, minHeight: 450)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(palette.bg)
+            .background {
+                if prefs.glass {
+                    ZStack {
+                        Rectangle().fill(.ultraThinMaterial)
+                        palette.bg.opacity(prefs.theme.isLight ? 0.55 : 0.68)
+                    }
+                } else {
+                    palette.bg
+                }
+            }
             .preferredColorScheme(prefs.theme.isLight ? .light : .dark)
         }
         .background {
-            // Keyboard shortcuts (⌘K search, ⌘T theme, ⌘F 12h/24h)
+            // Keyboard shortcuts (⌘K search, ⌘T theme, ⌘G glass, ⌘F 12h/24h)
             Group {
                 Button("") { isSearchFocused = true }
                     .keyboardShortcut("k", modifiers: .command)
                 Button("") { cycleTheme() }
                     .keyboardShortcut("t", modifiers: .command)
+                Button("") { toggleGlass() }
+                    .keyboardShortcut("g", modifiers: .command)
                 Button("") { toggleTimeFormat() }
                     .keyboardShortcut("f", modifiers: .command)
             }
@@ -156,13 +175,25 @@ private struct CompanionAppView: View {
                     .fill(palette.line)
                     .frame(height: 1)
 
-                // Either search results or active city list
-                ScrollViewReader { scrollProxy in
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                // Separate ScrollViews so search rows and active rows never collide
+                if isSearching {
+                    ScrollViewReader { scrollProxy in
+                        ScrollView {
+                            VStack(spacing: 0) {
                                 searchResultsList
-                            } else if activeCities.isEmpty {
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .id("search-results-scroll")
+                        .onChange(of: selectedSearchIndex) { _, newIndex in
+                            guard searchResults.indices.contains(newIndex) else { return }
+                            scrollProxy.scrollTo("search-\(searchResults[newIndex].id)", anchor: .center)
+                        }
+                    }
+                } else {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            if activeCities.isEmpty {
                                 Text("no cities — type above to add")
                                     .font(.system(size: 11.5, weight: .regular, design: .monospaced))
                                     .foregroundStyle(palette.faint)
@@ -173,10 +204,7 @@ private struct CompanionAppView: View {
                         }
                         .padding(.vertical, 4)
                     }
-                    .onChange(of: selectedSearchIndex) { _, newIndex in
-                        guard searchResults.indices.contains(newIndex) else { return }
-                        scrollProxy.scrollTo(searchResults[newIndex].id, anchor: .center)
-                    }
+                    .id("active-cities-scroll")
                 }
             }
         }
@@ -191,7 +219,7 @@ private struct CompanionAppView: View {
                     .padding(.vertical, 24)
             } else {
                 ForEach(Array(searchResults.enumerated()), id: \.element.id) { index, city in
-                    let alreadyAdded = prefs.cityIDs.contains(city.id)
+                    let alreadyAdded = isAdded(city)
                     let isSelected = index == selectedSearchIndex
 
                     Button {
@@ -226,7 +254,7 @@ private struct CompanionAppView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .id(city.id)
+                    .id("search-\(city.id)")
                     .onHover { hovering in
                         if hovering {
                             selectedSearchIndex = index
@@ -352,7 +380,6 @@ private struct CompanionAppView: View {
         case .small: return "top 3 cities"
         case .medium: return "top 4 cities"
         case .large: return "top 6 cities"
-        case .all: return "3 / 4 / 6 cities"
         }
     }
 
@@ -376,39 +403,44 @@ private struct CompanionAppView: View {
                 WorldClockWidgetView(data: snapshot, family: .systemLarge)
             }
             .padding(24)
-
-        case .all:
-            VStack(spacing: 20) {
-                HStack(spacing: 20) {
-                    widgetCard(width: 170, height: 170) {
-                        WorldClockWidgetView(data: snapshot, family: .systemSmall)
-                    }
-                    widgetCard(width: 360, height: 170) {
-                        WorldClockWidgetView(data: snapshot, family: .systemMedium)
-                    }
-                }
-                widgetCard(width: 360, height: 360) {
-                    WorldClockWidgetView(data: snapshot, family: .systemLarge)
-                }
-            }
-            .padding(24)
         }
     }
 
+    @ViewBuilder
     private func widgetCard<Content: View>(
         width: CGFloat,
         height: CGFloat,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        content()
-            .frame(width: width, height: height)
-            .background(palette.bg)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(palette.line, lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(prefs.theme.isLight ? 0.10 : 0.45), radius: 14, y: 6)
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let tintOpacity = prefs.theme.isLight ? 0.45 : 0.58
+        if prefs.glass {
+            if #available(macOS 26.0, *) {
+                content()
+                    .frame(width: width, height: height)
+                    .glassEffect(.regular.tint(palette.bg.opacity(tintOpacity)), in: shape)
+                    .shadow(color: .black.opacity(prefs.theme.isLight ? 0.12 : 0.35), radius: 14, y: 6)
+            } else {
+                content()
+                    .frame(width: width, height: height)
+                    .background {
+                        ZStack {
+                            shape.fill(.ultraThinMaterial)
+                            shape.fill(palette.bg.opacity(tintOpacity))
+                        }
+                    }
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(palette.line, lineWidth: 1))
+                    .shadow(color: .black.opacity(prefs.theme.isLight ? 0.12 : 0.35), radius: 14, y: 6)
+            }
+        } else {
+            content()
+                .frame(width: width, height: height)
+                .background(palette.bg)
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(palette.line, lineWidth: 1))
+                .shadow(color: .black.opacity(prefs.theme.isLight ? 0.10 : 0.45), radius: 14, y: 6)
+        }
     }
 
     // MARK: - Bottom Status Bar
@@ -421,6 +453,16 @@ private struct CompanionAppView: View {
                         .foregroundStyle(palette.faint)
                     Text(prefs.theme.displayName.lowercased())
                         .foregroundStyle(palette.accent)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button { toggleGlass() } label: {
+                HStack(spacing: 4) {
+                    Text("glass:")
+                        .foregroundStyle(palette.faint)
+                    Text(prefs.glass ? "on" : "off")
+                        .foregroundStyle(prefs.glass ? palette.accent : palette.dim)
                 }
             }
             .buttonStyle(.plain)
@@ -447,7 +489,7 @@ private struct CompanionAppView: View {
                 Text("✓ synced to widgets")
                     .foregroundStyle(palette.accent)
             } else {
-                Text("⌘K add · ⌘T theme · ⌘F 12h/24h")
+                Text("⌘K add · ⌘T theme · ⌘G glass")
                     .foregroundStyle(palette.faint)
             }
         }
@@ -468,16 +510,20 @@ private struct CompanionAppView: View {
     }
 
     private func toggleCity(_ city: CityTimezone) {
-        if prefs.cityIDs.contains(city.id) {
-            prefs.cityIDs.removeAll { $0 == city.id }
+        let canonical = CityTimezone.canonicalID(for: city.id)
+        if isAdded(city) {
+            prefs.cityIDs.removeAll { CityTimezone.canonicalID(for: $0) == canonical }
         } else {
-            prefs.cityIDs.append(city.id)
+            prefs.cityIDs.append(canonical)
         }
+        prefs.normalize()
         persistAndReload()
     }
 
     private func removeCity(_ city: CityTimezone) {
-        prefs.cityIDs.removeAll { $0 == city.id }
+        let canonical = CityTimezone.canonicalID(for: city.id)
+        prefs.cityIDs.removeAll { CityTimezone.canonicalID(for: $0) == canonical }
+        prefs.normalize()
         persistAndReload()
     }
 
@@ -494,6 +540,11 @@ private struct CompanionAppView: View {
             prefs.theme = all[(idx + 1) % all.count]
             persistAndReload()
         }
+    }
+
+    private func toggleGlass() {
+        prefs.glass.toggle()
+        persistAndReload()
     }
 
     private func toggleTimeFormat() {
@@ -518,9 +569,21 @@ private struct AppTUIBox<Content: View>: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(isFocused ? palette.accent : palette.line2, lineWidth: 1)
-                .padding(.top, 6)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(isFocused ? palette.accent : palette.line2, lineWidth: 1)
+                    .padding(.top, 6)
+
+                Text(title)
+                    .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                    .padding(.horizontal, 6)
+                    .foregroundStyle(.clear)
+                    .background(Color.black)
+                    .blendMode(.destinationOut)
+                    .padding(.leading, 10)
+                    .frame(height: 12)
+            }
+            .compositingGroup()
 
             VStack(spacing: 0) {
                 HStack {
@@ -528,7 +591,6 @@ private struct AppTUIBox<Content: View>: View {
                         .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                         .foregroundStyle(isFocused ? palette.accent : palette.dim)
                         .padding(.horizontal, 6)
-                        .background(palette.bg)
                     Spacer()
                 }
                 .padding(.horizontal, 10)

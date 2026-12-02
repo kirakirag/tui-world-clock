@@ -96,12 +96,25 @@ private struct TUIBox<Content: View>: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(
-                    isFullColor ? palette.line2 : Color.primary.opacity(0.32),
-                    lineWidth: 1
-                )
-                .padding(.top, 6)
+            // Border with true transparent notch cut out behind the title (works on Liquid Glass & solid themes)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(
+                        isFullColor ? palette.line2 : Color.primary.opacity(0.32),
+                        lineWidth: 1
+                    )
+                    .padding(.top, 6)
+
+                Text(title)
+                    .font(.system(size: 10, weight: .regular, design: .monospaced))
+                    .padding(.horizontal, 5)
+                    .foregroundStyle(.clear)
+                    .background(Color.black)
+                    .blendMode(.destinationOut)
+                    .padding(.leading, 12)
+                    .frame(height: 12)
+            }
+            .compositingGroup()
 
             VStack(spacing: 0) {
                 HStack {
@@ -109,7 +122,6 @@ private struct TUIBox<Content: View>: View {
                         .font(.system(size: 10, weight: .regular, design: .monospaced))
                         .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
                         .padding(.horizontal, 5)
-                        .background(isFullColor ? palette.bg : Color.clear)
                     Spacer()
                 }
                 .padding(.horizontal, 12)
