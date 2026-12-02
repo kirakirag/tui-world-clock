@@ -77,27 +77,16 @@ private struct CompanionAppView: View {
             .padding(.bottom, 12)
             .frame(minWidth: 660, minHeight: 450)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if prefs.glass {
-                    ZStack {
-                        Rectangle().fill(.ultraThinMaterial)
-                        palette.bg.opacity(prefs.theme.isLight ? 0.55 : 0.68)
-                    }
-                } else {
-                    palette.bg
-                }
-            }
+            .background(palette.bg)
             .preferredColorScheme(prefs.theme.isLight ? .light : .dark)
         }
         .background {
-            // Keyboard shortcuts (⌘K search, ⌘T theme, ⌘G glass, ⌘F 12h/24h)
+            // Keyboard shortcuts (⌘K search, ⌘T theme, ⌘F 12h/24h)
             Group {
                 Button("") { isSearchFocused = true }
                     .keyboardShortcut("k", modifiers: .command)
                 Button("") { cycleTheme() }
                     .keyboardShortcut("t", modifiers: .command)
-                Button("") { toggleGlass() }
-                    .keyboardShortcut("g", modifiers: .command)
                 Button("") { toggleTimeFormat() }
                     .keyboardShortcut("f", modifiers: .command)
             }
@@ -377,9 +366,9 @@ private struct CompanionAppView: View {
 
     private var previewCapacityNote: String {
         switch previewMode {
-        case .small: return "top 3 cities"
-        case .medium: return "top 4 cities"
-        case .large: return "top 6 cities"
+        case .small: return "top 4 cities"
+        case .medium: return "top 6 cities"
+        case .large: return "top 8 cities"
         }
     }
 
@@ -406,41 +395,18 @@ private struct CompanionAppView: View {
         }
     }
 
-    @ViewBuilder
     private func widgetCard<Content: View>(
         width: CGFloat,
         height: CGFloat,
         @ViewBuilder content: () -> Content
     ) -> some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        let tintOpacity = prefs.theme.isLight ? 0.45 : 0.58
-        if prefs.glass {
-            if #available(macOS 26.0, *) {
-                content()
-                    .frame(width: width, height: height)
-                    .glassEffect(.regular.tint(palette.bg.opacity(tintOpacity)), in: shape)
-                    .shadow(color: .black.opacity(prefs.theme.isLight ? 0.12 : 0.35), radius: 14, y: 6)
-            } else {
-                content()
-                    .frame(width: width, height: height)
-                    .background {
-                        ZStack {
-                            shape.fill(.ultraThinMaterial)
-                            shape.fill(palette.bg.opacity(tintOpacity))
-                        }
-                    }
-                    .clipShape(shape)
-                    .overlay(shape.strokeBorder(palette.line, lineWidth: 1))
-                    .shadow(color: .black.opacity(prefs.theme.isLight ? 0.12 : 0.35), radius: 14, y: 6)
-            }
-        } else {
-            content()
-                .frame(width: width, height: height)
-                .background(palette.bg)
-                .clipShape(shape)
-                .overlay(shape.strokeBorder(palette.line, lineWidth: 1))
-                .shadow(color: .black.opacity(prefs.theme.isLight ? 0.10 : 0.45), radius: 14, y: 6)
-        }
+        return content()
+            .frame(width: width, height: height)
+            .background(palette.bg)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(palette.line, lineWidth: 1))
+            .shadow(color: .black.opacity(prefs.theme.isLight ? 0.10 : 0.45), radius: 14, y: 6)
     }
 
     // MARK: - Bottom Status Bar
@@ -453,16 +419,6 @@ private struct CompanionAppView: View {
                         .foregroundStyle(palette.faint)
                     Text(prefs.theme.displayName.lowercased())
                         .foregroundStyle(palette.accent)
-                }
-            }
-            .buttonStyle(.plain)
-
-            Button { toggleGlass() } label: {
-                HStack(spacing: 4) {
-                    Text("glass:")
-                        .foregroundStyle(palette.faint)
-                    Text(prefs.glass ? "on" : "off")
-                        .foregroundStyle(prefs.glass ? palette.accent : palette.dim)
                 }
             }
             .buttonStyle(.plain)
@@ -489,7 +445,7 @@ private struct CompanionAppView: View {
                 Text("✓ synced to widgets")
                     .foregroundStyle(palette.accent)
             } else {
-                Text("⌘K add · ⌘T theme · ⌘G glass")
+                Text("⌘K add · ⌘T theme · ⌘F 12h/24h")
                     .foregroundStyle(palette.faint)
             }
         }
@@ -540,11 +496,6 @@ private struct CompanionAppView: View {
             prefs.theme = all[(idx + 1) % all.count]
             persistAndReload()
         }
-    }
-
-    private func toggleGlass() {
-        prefs.glass.toggle()
-        persistAndReload()
     }
 
     private func toggleTimeFormat() {

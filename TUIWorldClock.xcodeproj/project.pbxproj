@@ -21,7 +21,6 @@
 		AA2000030000000000000001 /* ClockFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1000030000000000000001 /* ClockFormatting.swift */; };
 		AA2000040000000000000001 /* WorldClockViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1000040000000000000001 /* WorldClockViews.swift */; };
 		AA2000070000000000000001 /* SharedClockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1000140000000000000001 /* SharedClockStore.swift */; };
-		AA2000050000000000000001 /* WorldClockIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1000070000000000000001 /* WorldClockIntent.swift */; };
 		AA2000060000000000000001 /* WorldClockWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1000080000000000000001 /* WorldClockWidget.swift */; };
 
 		AA3000010000000000000001 /* TUITheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1000010000000000000001 /* TUITheme.swift */; };
@@ -63,7 +62,6 @@
 		BB1000040000000000000001 /* WorldClockViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldClockViews.swift; sourceTree = "<group>"; };
 		BB1000050000000000000001 /* TUIWorldClockApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TUIWorldClockApp.swift; sourceTree = "<group>"; };
 		BB1000060000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		BB1000070000000000000001 /* WorldClockIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldClockIntent.swift; sourceTree = "<group>"; };
 		BB1000080000000000000001 /* WorldClockWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldClockWidget.swift; sourceTree = "<group>"; };
 		BB1000090000000000000001 /* ClockFormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClockFormattingTests.swift; sourceTree = "<group>"; };
 		BB1000100000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -139,7 +137,6 @@
 		GG1000030000000000000001 /* Widget */ = {
 			isa = PBXGroup;
 			children = (
-				BB1000070000000000000001 /* WorldClockIntent.swift */,
 				BB1000080000000000000001 /* WorldClockWidget.swift */,
 				BB1000120000000000000001 /* Info.plist */,
 				BB1000130000000000000001 /* TUIWorldClockWidget.entitlements */,
@@ -291,7 +288,6 @@
 				AA2000030000000000000001 /* ClockFormatting.swift in Sources */,
 				AA2000040000000000000001 /* WorldClockViews.swift in Sources */,
 				AA2000070000000000000001 /* SharedClockStore.swift in Sources */,
-				AA2000050000000000000001 /* WorldClockIntent.swift in Sources */,
 				AA2000060000000000000001 /* WorldClockWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

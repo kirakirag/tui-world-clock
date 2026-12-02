@@ -31,115 +31,116 @@ public enum TUIThemeID: String, CaseIterable, Identifiable, Sendable, Codable {
         self == .light || self == .paper
     }
 
+    /// Tuned for real-world desktop readability over both light and dark wallpapers.
     public var palette: TUIPalette {
         switch self {
         case .dark:
             return TUIPalette(
-                bg: Color(hex: 0x0B0B0D),
-                bg2: Color(hex: 0x131316),
-                line: Color(hex: 0x26262B),
-                line2: Color(hex: 0x3A3A41),
-                fg: Color(hex: 0xE6E6E9),
-                dim: Color(hex: 0x7A7A84),
-                faint: Color(hex: 0x4A4A52),
+                bg: Color(hex: 0x0C0C0F),
+                bg2: Color(hex: 0x16161B),
+                line: Color(hex: 0x2A2A32),
+                line2: Color(hex: 0x45454F),
+                fg: Color(hex: 0xF2F2F5),
+                dim: Color(hex: 0xA1A1AD),
+                faint: Color(hex: 0x767684),
                 accent: Color(hex: 0xA3E635),
-                accentFg: Color(hex: 0x0B0B0D)
+                accentFg: Color(hex: 0x0C0C0F)
             )
         case .light:
             return TUIPalette(
-                bg: Color(hex: 0xFAFAF8),
-                bg2: Color(hex: 0xF0F0EC),
-                line: Color(hex: 0xE0E0DA),
-                line2: Color(hex: 0xC8C8C1),
-                fg: Color(hex: 0x1C1C1F),
-                dim: Color(hex: 0x6F6F77),
-                faint: Color(hex: 0xAAAAB0),
-                accent: Color(hex: 0x4D7C0F),
-                accentFg: Color(hex: 0xFAFAF8)
+                bg: Color(hex: 0xF7F7F4),
+                bg2: Color(hex: 0xEAEAE4),
+                line: Color(hex: 0xD4D4CC),
+                line2: Color(hex: 0xB8B8AE),
+                fg: Color(hex: 0x141417),
+                dim: Color(hex: 0x52525B),
+                faint: Color(hex: 0x6E6E78),
+                accent: Color(hex: 0x3F6212),
+                accentFg: Color(hex: 0xF7F7F4)
             )
         case .amber:
             return TUIPalette(
-                bg: Color(hex: 0x120C02),
-                bg2: Color(hex: 0x1C1305),
-                line: Color(hex: 0x2E2108),
-                line2: Color(hex: 0x4A3510),
-                fg: Color(hex: 0xFFCC66),
-                dim: Color(hex: 0xB3883D),
-                faint: Color(hex: 0x6B4F1F),
-                accent: Color(hex: 0xFFB000),
-                accentFg: Color(hex: 0x120C02)
+                bg: Color(hex: 0x140E04),
+                bg2: Color(hex: 0x221707),
+                line: Color(hex: 0x3B290D),
+                line2: Color(hex: 0x614418),
+                fg: Color(hex: 0xFFD980),
+                dim: Color(hex: 0xD6A654),
+                faint: Color(hex: 0xA87F3A),
+                accent: Color(hex: 0xFFB81C),
+                accentFg: Color(hex: 0x140E04)
             )
         case .phosphor:
             return TUIPalette(
-                bg: Color(hex: 0x020A04),
-                bg2: Color(hex: 0x06140A),
-                line: Color(hex: 0x0D2A14),
-                line2: Color(hex: 0x16431F),
-                fg: Color(hex: 0xB6FFC8),
-                dim: Color(hex: 0x5FAE75),
-                faint: Color(hex: 0x2F6B40),
-                accent: Color(hex: 0x39FF6A),
-                accentFg: Color(hex: 0x020A04)
+                bg: Color(hex: 0x041007),
+                bg2: Color(hex: 0x091F10),
+                line: Color(hex: 0x133A1E),
+                line2: Color(hex: 0x225E33),
+                fg: Color(hex: 0xC8FFD6),
+                dim: Color(hex: 0x79C98F),
+                faint: Color(hex: 0x529966),
+                accent: Color(hex: 0x4ADE80),
+                accentFg: Color(hex: 0x041007)
             )
         case .dusk:
             return TUIPalette(
-                bg: Color(hex: 0x14101F),
-                bg2: Color(hex: 0x1C1730),
-                line: Color(hex: 0x2C2445),
-                line2: Color(hex: 0x43375F),
-                fg: Color(hex: 0xECE6FF),
-                dim: Color(hex: 0x9488B8),
-                faint: Color(hex: 0x5A4F7A),
-                accent: Color(hex: 0xFF6AC1),
-                accentFg: Color(hex: 0x14101F)
+                bg: Color(hex: 0x141020),
+                bg2: Color(hex: 0x1F1933),
+                line: Color(hex: 0x342B52),
+                line2: Color(hex: 0x52457A),
+                fg: Color(hex: 0xF2EDFF),
+                dim: Color(hex: 0xB3A7D6),
+                faint: Color(hex: 0x877AA8),
+                accent: Color(hex: 0xFF7AC6),
+                accentFg: Color(hex: 0x141020)
             )
         case .frost:
             return TUIPalette(
-                bg: Color(hex: 0x20242C),
-                bg2: Color(hex: 0x272C36),
-                line: Color(hex: 0x333A47),
-                line2: Color(hex: 0x4C566A),
-                fg: Color(hex: 0xE5E9F0),
-                dim: Color(hex: 0x8F9BB3),
-                faint: Color(hex: 0x5C667A),
+                bg: Color(hex: 0x1C212A),
+                bg2: Color(hex: 0x252C38),
+                line: Color(hex: 0x364052),
+                line2: Color(hex: 0x54627A),
+                fg: Color(hex: 0xEDF2F7),
+                dim: Color(hex: 0xA8B5CC),
+                faint: Color(hex: 0x7F8FA8),
                 accent: Color(hex: 0x88C0D0),
-                accentFg: Color(hex: 0x20242C)
+                accentFg: Color(hex: 0x1C212A)
             )
         case .paper:
             return TUIPalette(
-                bg: Color(hex: 0xF4ECD8),
-                bg2: Color(hex: 0xEBE1C8),
-                line: Color(hex: 0xDDD0B3),
-                line2: Color(hex: 0xC4B493),
-                fg: Color(hex: 0x3B2F22),
-                dim: Color(hex: 0x7D6A52),
-                faint: Color(hex: 0xB3A283),
-                accent: Color(hex: 0xB5452B),
-                accentFg: Color(hex: 0xF4ECD8)
+                bg: Color(hex: 0xF3EBD6),
+                bg2: Color(hex: 0xE6DAC0),
+                line: Color(hex: 0xD1C2A3),
+                line2: Color(hex: 0xB5A382),
+                fg: Color(hex: 0x2B2117),
+                dim: Color(hex: 0x614F3C),
+                faint: Color(hex: 0x7D6952),
+                accent: Color(hex: 0xA83820),
+                accentFg: Color(hex: 0xF3EBD6)
             )
         case .tokyoNight:
             return TUIPalette(
-                bg: Color(hex: 0x1A1B26),
-                bg2: Color(hex: 0x24283B),
-                line: Color(hex: 0x292E42),
-                line2: Color(hex: 0x414868),
-                fg: Color(hex: 0xC0CAF5),
-                dim: Color(hex: 0x7982A9),
-                faint: Color(hex: 0x565F89),
+                bg: Color(hex: 0x171923),
+                bg2: Color(hex: 0x222638),
+                line: Color(hex: 0x313752),
+                line2: Color(hex: 0x4B5478),
+                fg: Color(hex: 0xD5DEFF),
+                dim: Color(hex: 0x9AA5CE),
+                faint: Color(hex: 0x7682AD),
                 accent: Color(hex: 0x7AA2F7),
-                accentFg: Color(hex: 0x1A1B26)
+                accentFg: Color(hex: 0x171923)
             )
         case .catppuccinMocha:
             return TUIPalette(
-                bg: Color(hex: 0x1E1E2E),
-                bg2: Color(hex: 0x313244),
-                line: Color(hex: 0x313244),
-                line2: Color(hex: 0x45475A),
-                fg: Color(hex: 0xCDD6F4),
-                dim: Color(hex: 0x9399B2),
-                faint: Color(hex: 0x6C7086),
+                bg: Color(hex: 0x1B1B2A),
+                bg2: Color(hex: 0x2B2C40),
+                line: Color(hex: 0x3B3D57),
+                line2: Color(hex: 0x56597A),
+                fg: Color(hex: 0xDCE3FA),
+                dim: Color(hex: 0xA6ADC8),
+                faint: Color(hex: 0x8289A6),
                 accent: Color(hex: 0x89B4FA),
-                accentFg: Color(hex: 0x1E1E2E)
+                accentFg: Color(hex: 0x1B1B2A)
             )
         }
     }
