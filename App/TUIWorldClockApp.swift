@@ -3,12 +3,40 @@ import WidgetKit
 
 @main
 struct TUIWorldClockApp: App {
+    // Every companion window edits the same city list and sees the same save result.
+    @State private var preferences: ClockPreferences?
+    @State private var loadError: String?
+    @State private var saveError: String?
+    @State private var savedAt: Date?
+
     var body: some Scene {
         WindowGroup("TUI World Clock") {
-            CompanionAppView()
+            if let prefs = Binding($preferences) {
+                CompanionAppView(prefs: prefs, saveError: $saveError, savedAt: $savedAt)
+            } else if let loadError {
+                ContentUnavailableView {
+                    Label("Couldn’t load your cities", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(loadError)
+                    Text(SharedClockStore.configURL.path).textSelection(.enabled)
+                } actions: {
+                    Button("Try again") { loadPreferences() }
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([SharedClockStore.configURL])
+                    }
+                }
+                .frame(minWidth: 480, minHeight: 300)
+            } else {
+                ProgressView().onAppear { loadPreferences() }
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 820, height: 520)
+    }
+
+    private func loadPreferences() {
+        do { preferences = try SharedClockStore.read() }
+        catch { loadError = error.localizedDescription }
     }
 }
 
@@ -23,12 +51,13 @@ private enum PreviewMode: String, CaseIterable, Identifiable {
 }
 
 private struct CompanionAppView: View {
-    @State private var prefs: ClockPreferences = SharedClockStore.load()
+    @Binding var prefs: ClockPreferences
+    @Binding var saveError: String?
+    @Binding var savedAt: Date?
     @State private var previewMode: PreviewMode = .medium
     @State private var searchQuery: String = ""
     @State private var selectedSearchIndex: Int = 0
     @State private var hoveredCityID: String?
-    @State private var syncBadgeVisible: Bool = false
     @FocusState private var isSearchFocused: Bool
 
     private var palette: TUIPalette { prefs.theme.palette }
@@ -267,7 +296,7 @@ private struct CompanionAppView: View {
             HStack(spacing: 8) {
                 Text("\(index + 1)")
                     .font(.system(size: 10.5, weight: .regular, design: .monospaced))
-                    .foregroundStyle(index < 6 ? palette.faint : palette.dim.opacity(0.4))
+                    .foregroundStyle(index < previewCapacity ? palette.faint : palette.dim.opacity(0.4))
                     .frame(width: 14, alignment: .trailing)
 
                 Text(city.name)
@@ -280,7 +309,7 @@ private struct CompanionAppView: View {
 
                 if isHovered {
                     HStack(spacing: 6) {
-                        Button { moveCity(at: index, offset: -1) } label: {
+                        Button { moveCity(city, offset: -1) } label: {
                             Text("↑")
                                 .foregroundStyle(index > 0 ? palette.dim : palette.faint.opacity(0.35))
                         }
@@ -288,7 +317,7 @@ private struct CompanionAppView: View {
                         .disabled(index == 0)
                         .help("Move up")
 
-                        Button { moveCity(at: index, offset: 1) } label: {
+                        Button { moveCity(city, offset: 1) } label: {
                             Text("↓")
                                 .foregroundStyle(index < activeCities.count - 1 ? palette.dim : palette.faint.opacity(0.35))
                         }
@@ -340,7 +369,7 @@ private struct CompanionAppView: View {
                         .buttonStyle(.plain)
                     }
                     Spacer()
-                    Text(previewCapacityNote)
+                    Text("top \(previewCapacity) cities")
                         .font(.system(size: 10, weight: .regular, design: .monospaced))
                         .foregroundStyle(palette.faint)
                 }
@@ -364,11 +393,11 @@ private struct CompanionAppView: View {
         }
     }
 
-    private var previewCapacityNote: String {
+    private var previewCapacity: Int {
         switch previewMode {
-        case .small: return "top 4 cities"
-        case .medium: return "top 6 cities"
-        case .large: return "top 8 cities"
+        case .small: return 4
+        case .medium: return 6
+        case .large: return 8
         }
     }
 
@@ -441,9 +470,18 @@ private struct CompanionAppView: View {
 
             Spacer()
 
-            if syncBadgeVisible {
-                Text("✓ synced to widgets")
+            if let saveError {
+                Button("Save failed · Retry") { persistAndReload() }
+                    .foregroundStyle(.orange)
+                    .help(saveError)
+                    .accessibilityHint(saveError)
+            } else if let savedAt {
+                Text("✓ saved")
                     .foregroundStyle(palette.accent)
+                    .task(id: savedAt) {
+                        do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+                        if self.savedAt == savedAt { self.savedAt = nil }
+                    }
             } else {
                 Text("⌘K add · ⌘T theme · ⌘F 12h/24h")
                     .foregroundStyle(palette.faint)
@@ -456,12 +494,14 @@ private struct CompanionAppView: View {
     // MARK: - Actions (Auto-persist & Sync to WidgetKit)
 
     private func persistAndReload() {
-        SharedClockStore.save(prefs)
-        WidgetCenter.shared.reloadAllTimelines()
-        syncBadgeVisible = true
-        Task {
-            try? await Task.sleep(for: .seconds(1.5))
-            syncBadgeVisible = false
+        do {
+            try SharedClockStore.save(prefs)
+            saveError = nil
+            savedAt = .now
+            WidgetCenter.shared.reloadAllTimelines()
+        } catch {
+            savedAt = nil
+            saveError = error.localizedDescription
         }
     }
 
@@ -483,10 +523,8 @@ private struct CompanionAppView: View {
         persistAndReload()
     }
 
-    private func moveCity(at index: Int, offset: Int) {
-        let target = index + offset
-        guard prefs.cityIDs.indices.contains(index), prefs.cityIDs.indices.contains(target) else { return }
-        prefs.cityIDs.swapAt(index, target)
+    private func moveCity(_ city: CityTimezone, offset: Int) {
+        guard prefs.move(cityID: city.id, offset: offset) else { return }
         persistAndReload()
     }
 

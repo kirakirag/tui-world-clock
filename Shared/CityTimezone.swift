@@ -236,13 +236,8 @@ public struct CityTimezone: Identifiable, Hashable, Sendable, Codable {
     ]
 
     public static let defaultCities: [CityTimezone] = [
-        lookup("sfo")!,
-        lookup("America/New_York")!,
-        lookup("Europe/London")!,
-        lookup("Asia/Tokyo")!,
-        lookup("Europe/Berlin")!,
-        lookup("Australia/Sydney")!
-    ]
+        "sfo", "America/New_York", "Europe/London", "Asia/Tokyo", "Europe/Berlin", "Australia/Sydney"
+    ].compactMap(lookup)
 
     /// Full global catalog built directly from Foundation's `TimeZone.knownTimeZoneIdentifiers`
     /// plus popular city aliases (San Francisco, Beijing, Mumbai, etc.).
@@ -313,7 +308,9 @@ public struct CityTimezone: Identifiable, Hashable, Sendable, Codable {
     public static func search(_ query: String) -> [CityTimezone] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return pickerOptions }
-        let needle = trimmed.lowercased()
+        // IANA city names use ASCII, while people type São Paulo or Zürich.
+        let needle = trimmed.folding(options: [.diacriticInsensitive, .widthInsensitive],
+                                     locale: Locale(identifier: "en_US_POSIX")).lowercased()
 
         let matched = pickerOptions.filter { city in
             city.code.lowercased().contains(needle)

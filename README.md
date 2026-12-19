@@ -32,7 +32,7 @@ open /Applications/TUIWorldClock.app
 
 After launching once to register the WidgetKit extension:
 1. Right-click Desktop → **Edit Widgets…** → **TUI World Clock**
-2. Right-click any placed widget → **Edit Widget** to choose cities, 12h/24h, and theme
+2. Click a placed widget to choose cities, 12h/24h, and theme in the companion app. All widgets share the same list. If a save fails, use **Retry** before quitting.
 3. Quit the host app — widgets run natively via WidgetKit
 
 ## Packaging a Release

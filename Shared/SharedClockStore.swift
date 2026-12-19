@@ -18,12 +18,22 @@ public struct ClockPreferences: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         cityIDs = try container.decodeIfPresent([String].self, forKey: .cityIDs) ?? CityTimezone.defaultCities.map(\.id)
-        timeFormat = try container.decodeIfPresent(TimeFormatOption.self, forKey: .timeFormat) ?? .twelveHour
+        timeFormat = (try? container.decode(TimeFormatOption.self, forKey: .timeFormat)) ?? .twelveHour
         theme = (try? container.decodeIfPresent(TUIThemeID.self, forKey: .theme)) ?? .dark
     }
 
     public var resolvedCities: [CityTimezone] {
         cityIDs.compactMap { CityTimezone.catalogByID[$0] }.filter { !$0.isNoneSentinel }
+    }
+
+    // Other companion windows can change the order between drawing a row
+    // and activating its button. Resolve the city in the current order.
+    mutating func move(cityID: String, offset: Int) -> Bool {
+        guard offset == 1 || offset == -1,
+              let index = cityIDs.firstIndex(of: cityID),
+              cityIDs.indices.contains(index + offset) else { return false }
+        cityIDs.swapAt(index, index + offset)
+        return true
     }
 
     public mutating func normalize() {
@@ -65,27 +75,29 @@ public enum SharedClockStore {
             .appendingPathComponent("preferences.json", isDirectory: false)
     }
 
+    /// The widget can render defaults when the file is temporarily unavailable.
     public static func load() -> ClockPreferences {
-        guard
-            let data = try? Data(contentsOf: configURL),
-            var decoded = try? JSONDecoder().decode(ClockPreferences.self, from: data)
-        else {
-            return ClockPreferences()
-        }
+        (try? read()) ?? ClockPreferences()
+    }
+
+    /// The editor must distinguish a first launch from an unreadable file so
+    /// the next edit can't silently replace an existing configuration.
+    public static func read(from url: URL = configURL) throws -> ClockPreferences {
+        let data: Data
+        do { data = try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return ClockPreferences() }
+        var decoded = try JSONDecoder().decode(ClockPreferences.self, from: data)
         decoded.normalize()
         return decoded
     }
 
-    public static func save(_ prefs: ClockPreferences) {
+    public static func save(_ prefs: ClockPreferences, to url: URL = configURL) throws {
         var copy = prefs
         copy.normalize()
-        let url = configURL
         let dir = url.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(copy) else { return }
-        try? data.write(to: url, options: .atomic)
+        try encoder.encode(copy).write(to: url, options: .atomic)
     }
 }

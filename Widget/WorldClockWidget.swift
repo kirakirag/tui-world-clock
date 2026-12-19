@@ -27,8 +27,14 @@ struct WorldClockTimelineProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WorldClockTimelineEntry>) -> Void) {
+        // Use the same preferences for the entire timeline, even if the user
+        // edits the city list while WidgetKit is generating it.
+        let prefs = SharedClockStore.load()
+        let cities = prefs.resolvedCities
         let dates = ClockFormatting.buildMinuteAlignedDates(from: .now, count: 60)
-        let entries = dates.map { makeEntry(at: $0) }
+        let entries = dates.map {
+            WorldClockTimelineEntry(date: $0, cities: cities, timeFormat: prefs.timeFormat, theme: prefs.theme)
+        }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
 

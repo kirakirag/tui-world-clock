@@ -168,4 +168,72 @@ final class ClockFormattingTests: XCTestCase {
         XCTAssertEqual(decoded.cityIDs, ["Asia/Tokyo", "Europe/London", "Europe/Moscow", "Asia/Kuala_Lumpur"])
         XCTAssertEqual(decoded.resolvedCities.map(\.code), ["TYO", "LON", "MOW", "KUL"])
     }
+
+    func testStoreDistinguishesFirstLaunchFromDamagedPreferences() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("preferences.json")
+        XCTAssertEqual(try SharedClockStore.read(from: url), ClockPreferences())
+        XCTAssertEqual(ClockPreferences().resolvedCities.count, 6)
+        try SharedClockStore.save(ClockPreferences(cityIDs: ["lon", "Europe/London", "none", "sfo"]), to: url)
+        XCTAssertEqual(try SharedClockStore.read(from: url).cityIDs, ["Europe/London", "sfo"])
+
+        let broken = Data("{".utf8)
+        try broken.write(to: url)
+        XCTAssertThrowsError(try SharedClockStore.read(from: url))
+        XCTAssertEqual(try Data(contentsOf: url), broken)
+        XCTAssertThrowsError(try SharedClockStore.save(ClockPreferences(), to: url.appendingPathComponent("blocked")))
+    }
+
+    func testStoredCitiesSurviveUnknownDisplayOptionsAndEmptySelection() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(#"{"cityIDs":["tyo","ams"],"timeFormat":"future","theme":"removed"}"#.utf8).write(to: url)
+        let prefs = try SharedClockStore.read(from: url)
+        XCTAssertEqual(prefs, ClockPreferences(cityIDs: ["Asia/Tokyo", "Europe/Amsterdam"]))
+        try SharedClockStore.save(ClockPreferences(cityIDs: []), to: url)
+        XCTAssertEqual(try SharedClockStore.read(from: url).cityIDs, [])
+    }
+
+    func testCitySearchWithAccentedNames() {
+        XCTAssertEqual(CityTimezone.search("São Paulo").first?.timeZoneIdentifier, "America/Sao_Paulo")
+        XCTAssertEqual(CityTimezone.search("ZÜRICH").first?.timeZoneIdentifier, "Europe/Zurich")
+    }
+
+    func testMinuteTimelineStepsAcrossAmsterdamDSTChange() throws {
+        let amsterdam = try XCTUnwrap(CityTimezone.lookup("ams"))
+        let start = makeUTCDate(year: 2026, month: 3, day: 29, hour: 0, minute: 59, second: 50)
+        let rows = ClockFormatting.buildMinuteAlignedDates(from: start, count: 2).map {
+            ClockFormatting.makeRow(for: amsterdam, at: $0, localTimeZone: utc, timeFormat: .twentyFourHour)
+        }
+        XCTAssertEqual(rows.map(\.timeDigits), ["01:59", "03:00"])
+        XCTAssertEqual(rows.map(\.offsetLabel), ["+1h", "+2h"])
+    }
+
+    func testAmsterdamRepeatedHour() throws {
+        let city = try XCTUnwrap(CityTimezone.lookup("ams"))
+        let start = makeUTCDate(year: 2026, month: 10, day: 25, hour: 0, minute: 59, second: 50)
+        let rows = ClockFormatting.buildMinuteAlignedDates(from: start, count: 2).map {
+            ClockFormatting.makeRow(for: city, at: $0, localTimeZone: utc, timeFormat: .twentyFourHour)
+        }
+        XCTAssertEqual(rows.map(\.timeDigits), ["02:59", "02:00"])
+        XCTAssertEqual(rows.map(\.offsetLabel), ["+2h", "+1h"])
+    }
+
+    func testRetryAfterFailedWriteUsesLatestCityOrder() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("preferences.json")
+        try Data().write(to: dir)
+        var prefs = ClockPreferences(cityIDs: ["Europe/Amsterdam", "Asia/Tokyo"])
+        XCTAssertThrowsError(try SharedClockStore.save(prefs, to: url))
+        // A second window inserted London above the row whose button was clicked.
+        prefs.cityIDs.insert("Europe/London", at: 0)
+        XCTAssertTrue(prefs.move(cityID: "Europe/Amsterdam", offset: 1))
+        XCTAssertFalse(prefs.move(cityID: "Europe/Amsterdam", offset: 1))
+        XCTAssertFalse(prefs.move(cityID: "Europe/Madrid", offset: -1))
+        try FileManager.default.removeItem(at: dir)
+        try SharedClockStore.save(prefs, to: url)
+        XCTAssertEqual(try SharedClockStore.read(from: url).cityIDs, ["Europe/London", "Asia/Tokyo", "Europe/Amsterdam"])
+    }
 }
