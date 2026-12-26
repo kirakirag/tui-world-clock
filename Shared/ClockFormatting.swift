@@ -11,10 +11,7 @@ public struct ClockRowModel: Sendable, Equatable, Identifiable {
     public let accessibilityLabel: String
 
     public var fullTimeString: String {
-        if let meridiem {
-            return "\(timeDigits) \(meridiem)"
-        }
-        return timeDigits
+        meridiem.map { "\(timeDigits) \($0)" } ?? timeDigits
     }
 }
 
@@ -36,34 +33,25 @@ public enum ClockFormatting {
         targetCal.timeZone = targetTZ
 
         let comps = targetCal.dateComponents([.hour, .minute], from: date)
-        let hour24 = comps.hour ?? 0
-        let minute = comps.minute ?? 0
-
-        let (digits, meridiem) = formatTime(hour24: hour24, minute: minute, format: timeFormat)
-
-        let targetOffsetSeconds = targetTZ.secondsFromGMT(for: date)
-        let localOffsetSeconds = localTimeZone.secondsFromGMT(for: date)
-        let isLocal = city.isLocalSentinel
-            || (targetOffsetSeconds == localOffsetSeconds && targetTZ.identifier == localTimeZone.identifier)
-
-        let offsetLabel = formatRelativeOffset(seconds: targetOffsetSeconds - localOffsetSeconds)
-        let dayDelta = calendarDayDelta(from: localTimeZone, to: targetTZ, at: date)
-        let dayDeltaLabel = formatDayDelta(dayDelta)
+        let (digits, meridiem) = formatTime(hour24: comps.hour ?? 0, minute: comps.minute ?? 0, format: timeFormat)
+        let target = targetTZ.secondsFromGMT(for: date)
+        let local = localTimeZone.secondsFromGMT(for: date)
+        let isLocal = city.isLocalSentinel || (target == local && targetTZ.identifier == localTimeZone.identifier)
+        let offsetLabel = formatRelativeOffset(seconds: target - local)
+        let dayDeltaLabel = formatDayDelta(dayDelta(at: date, local: local, target: target))
 
         let fullTime = meridiem.map { "\(digits) \($0)" } ?? digits
         let deltaSpeech = dayDeltaLabel.map { ", \($0)" } ?? ""
-        let a11y = "\(city.name), \(fullTime)\(deltaSpeech), \(offsetLabel)"
 
         return ClockRowModel(
-            id: city.id,
-            city: city,
-            timeDigits: digits,
-            meridiem: meridiem,
-            offsetLabel: offsetLabel,
-            dayDeltaLabel: dayDeltaLabel,
-            isLocal: isLocal,
-            accessibilityLabel: a11y
+            id: city.id, city: city, timeDigits: digits, meridiem: meridiem,
+            offsetLabel: offsetLabel, dayDeltaLabel: dayDeltaLabel, isLocal: isLocal,
+            accessibilityLabel: "\(city.name), \(fullTime)\(deltaSpeech), \(offsetLabel)"
         )
+    }
+
+    private static func padded(_ value: Int) -> String {
+        value < 10 ? "0\(value)" : "\(value)"
     }
 
     public static func formatTime(
@@ -72,36 +60,25 @@ public enum ClockFormatting {
         format: TimeFormatOption
     ) -> (digits: String, meridiem: String?) {
         let h = ((hour24 % 24) + 24) % 24
-        let m = ((minute % 60) + 60) % 60
-        let mm = m < 10 ? "0\(m)" : "\(m)"
-
+        let mm = padded(((minute % 60) + 60) % 60)
         switch format {
         case .twentyFourHour:
-            let hh = h < 10 ? "0\(h)" : "\(h)"
-            return ("\(hh):\(mm)", nil)
+            return ("\(padded(h)):\(mm)", nil)
         case .twelveHour:
-            let meridiem = h >= 12 ? "PM" : "AM"
             let h12 = h % 12 == 0 ? 12 : h % 12
-            return ("\(h12):\(mm)", meridiem)
+            return ("\(h12):\(mm)", h >= 12 ? "PM" : "AM")
         }
     }
 
     public static func formatRelativeOffset(seconds: Int) -> String {
-        if seconds == 0 {
-            return "±0h"
-        }
+        guard seconds != 0 else { return "±0h" }
         let sign = seconds > 0 ? "+" : "-"
-        let totalMinutes = abs(seconds) / 60
-        let hours = totalMinutes / 60
-        let minutes = totalMinutes % 60
-        if minutes == 0 {
-            return "\(sign)\(hours)h"
+        let hours = abs(seconds) / 3600
+        switch abs(seconds) / 60 % 60 {
+        case 0: return "\(sign)\(hours)h"
+        case 30: return "\(sign)\(hours).5h"
+        case let minutes: return "\(sign)\(hours):\(padded(minutes))"
         }
-        if minutes == 30 {
-            return "\(sign)\(hours).5h"
-        }
-        let mm = minutes < 10 ? "0\(minutes)" : "\(minutes)"
-        return "\(sign)\(hours):\(mm)"
     }
 
     public static func calendarDayDelta(
@@ -109,26 +86,19 @@ public enum ClockFormatting {
         to targetTimeZone: TimeZone,
         at date: Date
     ) -> Int {
-        var localCal = gregorianBase
-        localCal.timeZone = localTimeZone
-        var targetCal = gregorianBase
-        targetCal.timeZone = targetTimeZone
+        dayDelta(
+            at: date,
+            local: localTimeZone.secondsFromGMT(for: date),
+            target: targetTimeZone.secondsFromGMT(for: date)
+        )
+    }
 
-        let localComps = localCal.dateComponents([.year, .month, .day], from: date)
-        let targetComps = targetCal.dateComponents([.year, .month, .day], from: date)
-
-        var utcCal = gregorianBase
-        utcCal.timeZone = TimeZone(secondsFromGMT: 0)!
-
-        guard
-            let localMidnight = utcCal.date(from: localComps),
-            let targetMidnight = utcCal.date(from: targetComps)
-        else {
-            return 0
-        }
-
-        let diffSeconds = targetMidnight.timeIntervalSince(localMidnight)
-        return Int((diffSeconds / 86_400.0).rounded())
+    private static func dayDelta(at date: Date, local: Int, target: Int) -> Int {
+        // Shift the same instant by each zone's actual offset (including DST).
+        // Count civil date boundaries, even before the reference midnight.
+        let seconds = date.timeIntervalSinceReferenceDate
+        func day(_ offset: Int) -> Double { floor((seconds + Double(offset)) / 86_400) }
+        return Int(exactly: day(target) - day(local)) ?? 0
     }
 
     public static func formatDayDelta(_ delta: Int) -> String? {
@@ -143,12 +113,9 @@ public enum ClockFormatting {
         var dates: [Date] = [startDate]
         dates.reserveCapacity(count)
 
-        let timestamp = startDate.timeIntervalSince1970
-        let nextMinuteTimestamp = (floor(timestamp / 60.0) + 1.0) * 60.0
-
+        let first = (floor(startDate.timeIntervalSince1970 / 60) + 1) * 60
         for step in 0..<(count - 1) {
-            let entryDate = Date(timeIntervalSince1970: nextMinuteTimestamp + Double(step) * 60.0)
-            dates.append(entryDate)
+            dates.append(Date(timeIntervalSince1970: first + Double(step) * 60))
         }
         return dates
     }

@@ -23,7 +23,7 @@ public struct ClockPreferences: Codable, Equatable, Sendable {
     }
 
     public var resolvedCities: [CityTimezone] {
-        cityIDs.compactMap { CityTimezone.catalogByID[$0] }.filter { !$0.isNoneSentinel }
+        cityIDs.compactMap(CityTimezone.lookup).filter { !$0.isNoneSentinel }
     }
 
     // Other companion windows can change the order between drawing a row
@@ -38,19 +38,11 @@ public struct ClockPreferences: Codable, Equatable, Sendable {
 
     public mutating func normalize() {
         var seen = Set<String>()
-        var normalized: [String] = []
-        for raw in cityIDs {
-            let canonical = CityTimezone.canonicalID(for: raw)
-            guard
-                let city = CityTimezone.catalogByID[canonical],
-                !city.isNoneSentinel,
-                seen.insert(city.id).inserted
-            else {
-                continue
-            }
-            normalized.append(city.id)
+        cityIDs = cityIDs.compactMap { id in
+            guard let city = CityTimezone.lookup(id), !city.isNoneSentinel,
+                  seen.insert(city.id).inserted else { return nil }
+            return city.id
         }
-        cityIDs = normalized
     }
 }
 

@@ -72,6 +72,14 @@ final class ClockFormattingTests: XCTestCase {
         XCTAssertEqual(ClockFormatting.calendarDayDelta(from: tokyo, to: sf, at: nyeUTC), -1)
     }
 
+    func testDayDeltaAcrossDateLineBeforeReferenceDate() throws {
+        let instant = makeUTCDate(year: 2000, month: 12, day: 31, hour: 10, minute: 30)
+        let west = try XCTUnwrap(TimeZone(identifier: "Pacific/Pago_Pago"))
+        let east = try XCTUnwrap(TimeZone(identifier: "Pacific/Kiritimati"))
+        XCTAssertEqual(ClockFormatting.calendarDayDelta(from: west, to: east, at: instant), 2)
+        XCTAssertEqual(ClockFormatting.calendarDayDelta(from: east, to: west, at: instant), -2)
+    }
+
     func testCalendarDayDeltaAcrossLeapDay() {
         let leapUTC = makeUTCDate(year: 2024, month: 2, day: 29, hour: 22, minute: 0)
         let sydney = TimeZone(identifier: "Australia/Sydney")!
@@ -109,6 +117,14 @@ final class ClockFormattingTests: XCTestCase {
                 "Invalid IANA timezone identifier: \(city.timeZoneIdentifier)"
             )
         }
+    }
+
+    func testDisplayCodesDoNotCreateNewPreferenceIDs() {
+        XCTAssertEqual(CityTimezone.lookup("del")?.name, "New Delhi")
+        XCTAssertEqual(CityTimezone.lookup("spb")?.code, "LED")
+        XCTAssertNil(CityTimezone.lookup("led"))
+        XCTAssertNil(CityTimezone.lookup("lim"))
+        XCTAssertEqual(CityTimezone.lookup("utc"), .utc)
     }
 
     func testCitySearchAndNoneFiltering() {
