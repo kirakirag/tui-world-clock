@@ -7,18 +7,10 @@ public enum TimeFormatOption: String, CaseIterable, Identifiable, Sendable, Coda
     public var id: String { rawValue }
 
     public var displayName: String {
-        switch self {
-        case .twelveHour: return "12-Hour (2:30 PM)"
-        case .twentyFourHour: return "24-Hour (14:30)"
-        }
+        self == .twelveHour ? "12-Hour (2:30 PM)" : "24-Hour (14:30)"
     }
 
-    public var shortLabel: String {
-        switch self {
-        case .twelveHour: return "12h"
-        case .twentyFourHour: return "24h"
-        }
-    }
+    public var shortLabel: String { self == .twelveHour ? "12h" : "24h" }
 }
 
 public struct CityTimezone: Identifiable, Hashable, Sendable, Codable {
@@ -36,18 +28,11 @@ public struct CityTimezone: Identifiable, Hashable, Sendable, Codable {
         self.timeZoneIdentifier = timeZoneIdentifier
     }
 
-    public var isLocalSentinel: Bool {
-        id == Self.localID
-    }
-
-    public var isNoneSentinel: Bool {
-        id == Self.noneID
-    }
+    public var isLocalSentinel: Bool { id == Self.localID }
+    public var isNoneSentinel: Bool { id == Self.noneID }
 
     public func resolvedTimeZone(local: TimeZone = .autoupdatingCurrent) -> TimeZone {
-        if isLocalSentinel {
-            return local
-        }
+        if isLocalSentinel { return local }
         return TimeZone(identifier: timeZoneIdentifier) ?? TimeZone(secondsFromGMT: 0)!
     }
 
@@ -55,31 +40,18 @@ public struct CityTimezone: Identifiable, Hashable, Sendable, Codable {
     public static let noneID = "none"
 
     public static let none = CityTimezone(
-        id: noneID,
-        code: "---",
-        name: "None (Hide Slot)",
-        region: "",
-        timeZoneIdentifier: "UTC"
+        id: noneID, code: "---", name: "None (Hide Slot)", region: "", timeZoneIdentifier: "UTC"
     )
-
     public static let local = CityTimezone(
-        id: localID,
-        code: "LOC",
-        name: "Local Time",
-        region: "System",
-        timeZoneIdentifier: "local"
+        id: localID, code: "LOC", name: "Local Time", region: "System", timeZoneIdentifier: "local"
     )
-
     public static let utc = CityTimezone(
-        id: "UTC",
-        code: "UTC",
-        name: "UTC",
-        region: "Universal",
-        timeZoneIdentifier: "UTC"
+        id: "UTC", code: "UTC", name: "UTC", region: "Universal", timeZoneIdentifier: "UTC"
     )
 
-    // Well-known 3-letter codes for major world cities (IANA identifier -> IATA/display code)
-    private static let knownCodes: [String: String] = [
+    // These display codes also served as lowercase IDs in older preferences.
+    private static let legacyCodes = [
+        "UTC": "UTC",
         "America/Los_Angeles": "LAX",
         "America/New_York": "NYC",
         "America/Chicago": "CHI",
@@ -89,7 +61,6 @@ public struct CityTimezone: Identifiable, Hashable, Sendable, Codable {
         "America/Vancouver": "YVR",
         "America/Mexico_City": "MEX",
         "America/Bogota": "BOG",
-        "America/Lima": "LIM",
         "America/Santiago": "SCL",
         "America/Sao_Paulo": "GRU",
         "America/Argentina/Buenos_Aires": "BUE",
@@ -103,136 +74,91 @@ public struct CityTimezone: Identifiable, Hashable, Sendable, Codable {
         "Europe/Madrid": "MAD",
         "Europe/Paris": "PAR",
         "Europe/Amsterdam": "AMS",
-        "Europe/Brussels": "BRU",
         "Europe/Zurich": "ZRH",
         "Europe/Berlin": "BER",
-        "Europe/Vienna": "VIE",
-        "Europe/Prague": "PRG",
         "Europe/Rome": "ROM",
         "Europe/Stockholm": "STO",
-        "Europe/Oslo": "OSL",
-        "Europe/Copenhagen": "CPH",
         "Europe/Warsaw": "WAW",
         "Europe/Helsinki": "HEL",
         "Europe/Athens": "ATH",
-        "Europe/Bucharest": "OTP",
-        "Europe/Kyiv": "IEV",
-        "Europe/Kiev": "IEV",
         "Europe/Istanbul": "IST",
         "Europe/Moscow": "MOW",
-        "Africa/Casablanca": "CMN",
         "Africa/Lagos": "LOS",
         "Africa/Cairo": "CAI",
         "Africa/Johannesburg": "JNB",
         "Africa/Nairobi": "NBO",
-        "Asia/Jerusalem": "TLV",
-        "Asia/Riyadh": "RUH",
-        "Asia/Qatar": "DOH",
         "Asia/Dubai": "DXB",
-        "Asia/Tehran": "THR",
-        "Asia/Tbilisi": "TBS",
-        "Asia/Yerevan": "EVN",
-        "Asia/Baku": "GYD",
         "Asia/Karachi": "KHI",
-        "Asia/Tashkent": "TAS",
-        "Asia/Almaty": "ALA",
-        "Asia/Kolkata": "DEL",
         "Asia/Kathmandu": "KTM",
-        "Asia/Dhaka": "DAC",
-        "Asia/Yangon": "RGN",
         "Asia/Bangkok": "BKK",
-        "Asia/Ho_Chi_Minh": "SGN",
         "Asia/Jakarta": "JKT",
         "Asia/Kuala_Lumpur": "KUL",
         "Asia/Singapore": "SIN",
-        "Asia/Manila": "MNL",
         "Asia/Hong_Kong": "HKG",
         "Asia/Taipei": "TPE",
         "Asia/Shanghai": "SHA",
         "Asia/Seoul": "SEL",
         "Asia/Tokyo": "TYO",
-        "Asia/Vladivostok": "VVO",
-        "Australia/Perth": "PER",
         "Australia/Adelaide": "ADL",
-        "Australia/Brisbane": "BNE",
         "Australia/Sydney": "SYD",
         "Australia/Melbourne": "MEL",
-        "Pacific/Auckland": "AKL"
+        "Pacific/Auckland": "AKL",
     ]
 
-    // Major cities whose name differs from their IANA timezone identifier
-    private static let popularAliases: [CityTimezone] = [
-        CityTimezone(id: "sfo", code: "SFO", name: "San Francisco", region: "America", timeZoneIdentifier: "America/Los_Angeles"),
-        CityTimezone(id: "sea", code: "SEA", name: "Seattle", region: "America", timeZoneIdentifier: "America/Los_Angeles"),
-        CityTimezone(id: "aus", code: "AUS", name: "Austin", region: "America", timeZoneIdentifier: "America/Chicago"),
-        CityTimezone(id: "mia", code: "MIA", name: "Miami", region: "America", timeZoneIdentifier: "America/New_York"),
-        CityTimezone(id: "bos", code: "BOS", name: "Boston", region: "America", timeZoneIdentifier: "America/New_York"),
-        CityTimezone(id: "spb", code: "LED", name: "Saint Petersburg", region: "Europe", timeZoneIdentifier: "Europe/Moscow"),
-        CityTimezone(id: "bjs", code: "BJS", name: "Beijing", region: "Asia", timeZoneIdentifier: "Asia/Shanghai"),
-        CityTimezone(id: "szx", code: "SZX", name: "Shenzhen", region: "Asia", timeZoneIdentifier: "Asia/Shanghai"),
-        CityTimezone(id: "bom", code: "BOM", name: "Mumbai", region: "Asia", timeZoneIdentifier: "Asia/Kolkata"),
-        CityTimezone(id: "del", code: "DEL", name: "New Delhi", region: "Asia", timeZoneIdentifier: "Asia/Kolkata"),
-        CityTimezone(id: "blr", code: "BLR", name: "Bengaluru", region: "Asia", timeZoneIdentifier: "Asia/Kolkata"),
-        CityTimezone(id: "osa", code: "OSA", name: "Osaka", region: "Asia", timeZoneIdentifier: "Asia/Tokyo"),
-        CityTimezone(id: "muc", code: "MUC", name: "Munich", region: "Europe", timeZoneIdentifier: "Europe/Berlin"),
-        CityTimezone(id: "bcn", code: "BCN", name: "Barcelona", region: "Europe", timeZoneIdentifier: "Europe/Madrid"),
-        CityTimezone(id: "mil", code: "MIL", name: "Milan", region: "Europe", timeZoneIdentifier: "Europe/Rome")
+    // Display-only codes can collide with real IDs (e.g. DEL is New Delhi).
+    private static let displayCodes = [
+        "America/Lima": "LIM",
+        "Europe/Brussels": "BRU",
+        "Europe/Vienna": "VIE",
+        "Europe/Prague": "PRG",
+        "Europe/Oslo": "OSL",
+        "Europe/Copenhagen": "CPH",
+        "Europe/Bucharest": "OTP",
+        "Europe/Kyiv": "IEV",
+        "Europe/Kiev": "IEV",
+        "Africa/Casablanca": "CMN",
+        "Asia/Jerusalem": "TLV",
+        "Asia/Riyadh": "RUH",
+        "Asia/Qatar": "DOH",
+        "Asia/Tehran": "THR",
+        "Asia/Tbilisi": "TBS",
+        "Asia/Yerevan": "EVN",
+        "Asia/Baku": "GYD",
+        "Asia/Tashkent": "TAS",
+        "Asia/Almaty": "ALA",
+        "Asia/Kolkata": "DEL",
+        "Asia/Dhaka": "DAC",
+        "Asia/Yangon": "RGN",
+        "Asia/Ho_Chi_Minh": "SGN",
+        "Asia/Manila": "MNL",
+        "Asia/Vladivostok": "VVO",
+        "Australia/Perth": "PER",
+        "Australia/Brisbane": "BNE",
     ]
 
-    // Legacy short IDs -> canonical IDs so previously saved preferences keep working
-    private static let legacyIDMap: [String: String] = [
-        "utc": "UTC",
-        "nyc": "America/New_York",
-        "lon": "Europe/London",
-        "tyo": "Asia/Tokyo",
-        "ber": "Europe/Berlin",
-        "syd": "Australia/Sydney",
-        "lax": "America/Los_Angeles",
-        "chi": "America/Chicago",
-        "den": "America/Denver",
-        "phx": "America/Phoenix",
-        "yyz": "America/Toronto",
-        "yvr": "America/Vancouver",
-        "mex": "America/Mexico_City",
-        "bog": "America/Bogota",
-        "scl": "America/Santiago",
-        "gru": "America/Sao_Paulo",
-        "bue": "America/Argentina/Buenos_Aires",
-        "hnl": "Pacific/Honolulu",
-        "anc": "America/Anchorage",
-        "yyt": "America/St_Johns",
-        "rek": "Atlantic/Reykjavik",
-        "dub": "Europe/Dublin",
-        "lis": "Europe/Lisbon",
-        "par": "Europe/Paris",
-        "ams": "Europe/Amsterdam",
-        "zrh": "Europe/Zurich",
-        "mad": "Europe/Madrid",
-        "rom": "Europe/Rome",
-        "sto": "Europe/Stockholm",
-        "waw": "Europe/Warsaw",
-        "hel": "Europe/Helsinki",
-        "ath": "Europe/Athens",
-        "ist": "Europe/Istanbul",
-        "mow": "Europe/Moscow",
-        "los": "Africa/Lagos",
-        "cai": "Africa/Cairo",
-        "jnb": "Africa/Johannesburg",
-        "nbo": "Africa/Nairobi",
-        "dxb": "Asia/Dubai",
-        "khi": "Asia/Karachi",
-        "ktm": "Asia/Kathmandu",
-        "bkk": "Asia/Bangkok",
-        "jkt": "Asia/Jakarta",
-        "kul": "Asia/Kuala_Lumpur",
-        "sin": "Asia/Singapore",
-        "hkg": "Asia/Hong_Kong",
-        "tpe": "Asia/Taipei",
-        "sha": "Asia/Shanghai",
-        "sel": "Asia/Seoul",
-        "adl": "Australia/Adelaide",
-        "mel": "Australia/Melbourne",
-        "akl": "Pacific/Auckland"
+    private static func alias(_ id: String, _ name: String, _ zone: String, code: String? = nil) -> CityTimezone {
+        CityTimezone(
+            id: id, code: code ?? id.uppercased(), name: name,
+            region: String(zone.prefix { $0 != "/" }), timeZoneIdentifier: zone
+        )
+    }
+
+    private static let popularAliases = [
+        alias("sfo", "San Francisco", "America/Los_Angeles"),
+        alias("sea", "Seattle", "America/Los_Angeles"),
+        alias("aus", "Austin", "America/Chicago"),
+        alias("mia", "Miami", "America/New_York"),
+        alias("bos", "Boston", "America/New_York"),
+        alias("spb", "Saint Petersburg", "Europe/Moscow", code: "LED"),
+        alias("bjs", "Beijing", "Asia/Shanghai"),
+        alias("szx", "Shenzhen", "Asia/Shanghai"),
+        alias("bom", "Mumbai", "Asia/Kolkata"),
+        alias("del", "New Delhi", "Asia/Kolkata"),
+        alias("blr", "Bengaluru", "Asia/Kolkata"),
+        alias("osa", "Osaka", "Asia/Tokyo"),
+        alias("muc", "Munich", "Europe/Berlin"),
+        alias("bcn", "Barcelona", "Europe/Madrid"),
+        alias("mil", "Milan", "Europe/Rome"),
     ]
 
     public static let defaultCities: [CityTimezone] = [
@@ -242,57 +168,33 @@ public struct CityTimezone: Identifiable, Hashable, Sendable, Codable {
     /// Full global catalog built directly from Foundation's `TimeZone.knownTimeZoneIdentifiers`
     /// plus popular city aliases (San Francisco, Beijing, Mumbai, etc.).
     public static let allCities: [CityTimezone] = {
-        var cities: [CityTimezone] = [local, utc]
-        var seenNames = Set<String>(["local time", "utc"])
-
-        // Add all IANA region/city timezones shipped with macOS
+        var cities: [CityTimezone] = []
+        var seenNames: Set<String> = ["local time", "utc"]
         for identifier in TimeZone.knownTimeZoneIdentifiers {
-            guard identifier.contains("/") else { continue }
             let parts = identifier.split(separator: "/")
-            guard let regionPart = parts.first, let cityPart = parts.last else { continue }
-
-            let region = String(regionPart)
-            // Skip synthetic Etc/GMT* entries
-            if region == "Etc" { continue }
-
-            let name = String(cityPart).replacingOccurrences(of: "_", with: " ")
-            let code = knownCodes[identifier] ?? deriveCode(from: name)
-
+            guard parts.count >= 2, let region = parts.first, region != "Etc", let city = parts.last else { continue }
+            let name = city.replacingOccurrences(of: "_", with: " ")
+            let code = legacyCodes[identifier] ?? displayCodes[identifier] ?? deriveCode(from: name)
             cities.append(CityTimezone(
-                id: identifier,
-                code: code,
-                name: name,
-                region: region,
-                timeZoneIdentifier: identifier
+                id: identifier, code: code, name: name, region: String(region), timeZoneIdentifier: identifier
             ))
             seenNames.insert(name.lowercased())
         }
-
-        // Add popular aliases whose names aren't already IANA city names
-        for alias in popularAliases where !seenNames.contains(alias.name.lowercased()) {
+        for alias in popularAliases where seenNames.insert(alias.name.lowercased()).inserted {
             cities.append(alias)
-            seenNames.insert(alias.name.lowercased())
         }
-
-        // Keep Local and UTC first, then sort alphabetically by city name
-        let pinned = Array(cities.prefix(2))
-        let rest = cities.dropFirst(2).sorted {
-            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-        }
-        return pinned + rest
+        cities.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return [local, utc] + cities
     }()
 
     public static let pickerOptions: [CityTimezone] = [none] + allCities
 
     public static let catalogByID: [String: CityTimezone] = {
-        var map: [String: CityTimezone] = [none.id: none]
-        for city in allCities {
-            map[city.id] = city
-        }
-        for (legacy, canonical) in legacyIDMap {
-            if let city = map[canonical], map[legacy] == nil {
-                map[legacy] = city
-            }
+        var map: [String: CityTimezone] = [:]
+        for city in pickerOptions { map[city.id] = city }
+        for (identifier, code) in legacyCodes {
+            let id = code.lowercased()
+            if map[id] == nil { map[id] = map[identifier] }
         }
         return map
     }()
@@ -312,36 +214,26 @@ public struct CityTimezone: Identifiable, Hashable, Sendable, Codable {
         let needle = trimmed.folding(options: [.diacriticInsensitive, .widthInsensitive],
                                      locale: Locale(identifier: "en_US_POSIX")).lowercased()
 
-        let matched = pickerOptions.filter { city in
-            city.code.lowercased().contains(needle)
-                || city.name.lowercased().contains(needle)
-                || city.region.lowercased().contains(needle)
-                || city.timeZoneIdentifier.lowercased().contains(needle)
+        // Compute each match's rank once, before sorting.
+        let matches = pickerOptions.compactMap { city -> (city: CityTimezone, rank: Int)? in
+            let name = city.name.lowercased()
+            let code = city.code.lowercased()
+            if name == needle || code == needle { return (city, 0) }
+            if name.hasPrefix(needle) { return (city, 1) }
+            if code.hasPrefix(needle) { return (city, 2) }
+            if name.contains(needle) { return (city, 3) }
+            if code.contains(needle) || city.region.lowercased().contains(needle)
+                || city.timeZoneIdentifier.lowercased().contains(needle) { return (city, 4) }
+            return nil
         }
-
-        // Rank exact code / name prefix matches first
-        return matched.sorted { lhs, rhs in
-            let lScore = matchRank(lhs, needle: needle)
-            let rScore = matchRank(rhs, needle: needle)
-            if lScore != rScore { return lScore < rScore }
-            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-        }
-    }
-
-    private static func matchRank(_ city: CityTimezone, needle: String) -> Int {
-        let name = city.name.lowercased()
-        let code = city.code.lowercased()
-        if name == needle || code == needle { return 0 }
-        if name.hasPrefix(needle) { return 1 }
-        if code.hasPrefix(needle) { return 2 }
-        if name.contains(needle) { return 3 }
-        return 4
+        return matches.sorted {
+            if $0.rank != $1.rank { return $0.rank < $1.rank }
+            return $0.city.name.localizedCaseInsensitiveCompare($1.city.name) == .orderedAscending
+        }.map(\.city)
     }
 
     private static func deriveCode(from cityName: String) -> String {
-        let words = cityName
-            .split(whereSeparator: { !$0.isLetter })
-            .map(String.init)
+        let words = cityName.split { !$0.isLetter }
         if words.count >= 3 {
             return words.prefix(3).compactMap(\.first).map { String($0).uppercased() }.joined()
         }

@@ -40,21 +40,27 @@ struct TUIWorldClockApp: App {
     }
 }
 
-private enum PreviewMode: String, CaseIterable, Identifiable {
-    case small
-    case medium
-    case large
+private extension WidgetFamily {
+    var previewLabel: String {
+        switch self {
+        case .systemSmall: "small"
+        case .systemLarge: "large"
+        default: "medium"
+        }
+    }
+}
 
-    var id: String { rawValue }
-
-    var label: String { rawValue }
+private extension Font {
+    static func mono(_ size: CGFloat, _ weight: Weight = .regular) -> Font {
+        .system(size: size, weight: weight, design: .monospaced)
+    }
 }
 
 private struct CompanionAppView: View {
     @Binding var prefs: ClockPreferences
     @Binding var saveError: String?
     @Binding var savedAt: Date?
-    @State private var previewMode: PreviewMode = .medium
+    @State private var previewFamily: WidgetFamily = .systemMedium
     @State private var searchQuery: String = ""
     @State private var selectedSearchIndex: Int = 0
     @State private var hoveredCityID: String?
@@ -62,37 +68,25 @@ private struct CompanionAppView: View {
 
     private var palette: TUIPalette { prefs.theme.palette }
 
-    private var activeCities: [CityTimezone] {
-        prefs.resolvedCities
-    }
-
-    private var isSearching: Bool {
-        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func isAdded(_ city: CityTimezone) -> Bool {
-        let canonical = CityTimezone.canonicalID(for: city.id)
-        return prefs.cityIDs.contains { CityTimezone.canonicalID(for: $0) == canonical }
-    }
-
-    private var searchResults: [CityTimezone] {
-        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return [] }
-        return Array(CityTimezone.search(q).filter { !$0.isNoneSentinel }.prefix(25))
+    // A nil result shows the active list. An empty array shows the no-match message.
+    private var searchResults: [CityTimezone]? {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        return Array(CityTimezone.search(query).lazy.filter { !$0.isNoneSentinel }.prefix(25))
     }
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let snapshot = WorldClockSnapshotData(
                 date: context.date,
-                cities: activeCities,
+                cities: prefs.resolvedCities,
                 timeFormat: prefs.timeFormat,
                 theme: prefs.theme
             )
 
             VStack(spacing: 12) {
                 HStack(spacing: 14) {
-                    citiesPane(at: context.date)
+                    citiesPane(snapshot: snapshot)
                         .frame(minWidth: 260, idealWidth: 290, maxWidth: 320, maxHeight: .infinity)
 
                     previewPane(snapshot: snapshot)
@@ -126,181 +120,160 @@ private struct CompanionAppView: View {
 
     // MARK: - Left Pane: Cities Manager
 
-    private func citiesPane(at date: Date) -> some View {
-        AppTUIBox(
-            title: "cities (\(activeCities.count))",
-            palette: palette,
-            isFocused: isSearchFocused
-        ) {
+    private func citiesPane(snapshot: WorldClockSnapshotData) -> some View {
+        let results = searchResults
+        let cities = snapshot.cities
+        return AppTUIBox(title: "cities (\(cities.count))", palette: palette, isFocused: isSearchFocused) {
             VStack(spacing: 0) {
-                // Search / add bar
-                HStack(spacing: 8) {
-                    Text(isSearchFocused ? "›" : "/")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .foregroundStyle(isSearchFocused ? palette.accent : palette.faint)
+                searchBar(results ?? [])
+                Rectangle().fill(palette.line).frame(height: 1)
 
-                    TextField("add / toggle city…", text: $searchQuery)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12, weight: .regular, design: .monospaced))
-                        .foregroundStyle(palette.fg)
-                        .focused($isSearchFocused)
-                        .onChange(of: searchQuery) { _, _ in
-                            selectedSearchIndex = 0
-                        }
-                        .onKeyPress(.downArrow) {
-                            guard !searchResults.isEmpty else { return .ignored }
-                            selectedSearchIndex = (selectedSearchIndex + 1) % searchResults.count
-                            return .handled
-                        }
-                        .onKeyPress(.upArrow) {
-                            guard !searchResults.isEmpty else { return .ignored }
-                            selectedSearchIndex = (selectedSearchIndex - 1 + searchResults.count) % searchResults.count
-                            return .handled
-                        }
-                        .onKeyPress(.escape) {
-                            if !searchQuery.isEmpty {
-                                searchQuery = ""
-                                selectedSearchIndex = 0
-                                return .handled
-                            }
-                            isSearchFocused = false
-                            return .handled
-                        }
-                        .onSubmit {
-                            guard searchResults.indices.contains(selectedSearchIndex) else { return }
-                            toggleCity(searchResults[selectedSearchIndex])
-                        }
-
-                    if !searchQuery.isEmpty {
-                        Button {
-                            searchQuery = ""
-                        } label: {
-                            Text("×")
-                                .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                .foregroundStyle(palette.dim)
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Text("⌘K")
-                            .font(.system(size: 10, weight: .regular, design: .monospaced))
-                            .foregroundStyle(palette.faint)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 34)
-
-                Rectangle()
-                    .fill(palette.line)
-                    .frame(height: 1)
-
-                // Separate ScrollViews so search rows and active rows never collide
-                if isSearching {
-                    ScrollViewReader { scrollProxy in
-                        ScrollView {
-                            VStack(spacing: 0) {
-                                searchResultsList
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        .id("search-results-scroll")
-                        .onChange(of: selectedSearchIndex) { _, newIndex in
-                            guard searchResults.indices.contains(newIndex) else { return }
-                            scrollProxy.scrollTo("search-\(searchResults[newIndex].id)", anchor: .center)
-                        }
-                    }
-                } else {
+                ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 0) {
-                            if activeCities.isEmpty {
-                                Text("no cities — type above to add")
-                                    .font(.system(size: 11.5, weight: .regular, design: .monospaced))
-                                    .foregroundStyle(palette.faint)
-                                    .padding(.vertical, 28)
+                            if let results {
+                                searchResultsList(results)
+                            } else if cities.isEmpty {
+                                emptyMessage("no cities — type above to add", padding: 28)
                             } else {
-                                activeCitiesList(at: date)
+                                activeCitiesList(snapshot: snapshot)
                             }
                         }
                         .padding(.vertical, 4)
                     }
-                    .id("active-cities-scroll")
+                    // Search and active cities keep distinct scroll identities.
+                    .id(results == nil ? "active-cities-scroll" : "search-results-scroll")
+                    .onChange(of: selectedSearchIndex) { _, index in
+                        guard let results, results.indices.contains(index) else { return }
+                        proxy.scrollTo("search-\(results[index].id)", anchor: .center)
+                    }
                 }
             }
         }
     }
 
-    private var searchResultsList: some View {
-        Group {
-            if searchResults.isEmpty {
-                Text("no matching timezone")
-                    .font(.system(size: 11.5, weight: .regular, design: .monospaced))
-                    .foregroundStyle(palette.faint)
-                    .padding(.vertical, 24)
+    private func emptyMessage(_ text: String, padding: CGFloat) -> some View {
+        Text(text)
+            .font(.mono(11.5))
+            .foregroundStyle(palette.faint)
+            .padding(.vertical, padding)
+    }
+
+    private func stepSearch(_ offset: Int, count: Int) -> KeyPress.Result {
+        guard count > 0 else { return .ignored }
+        selectedSearchIndex = (selectedSearchIndex + offset + count) % count
+        return .handled
+    }
+
+    private func searchBar(_ results: [CityTimezone]) -> some View {
+        HStack(spacing: 8) {
+            Text(isSearchFocused ? "›" : "/")
+                .font(.mono(12, .bold))
+                .foregroundStyle(isSearchFocused ? palette.accent : palette.faint)
+
+            TextField("add / toggle city…", text: $searchQuery)
+                .textFieldStyle(.plain)
+                .font(.mono(12))
+                .foregroundStyle(palette.fg)
+                .focused($isSearchFocused)
+                .onChange(of: searchQuery) { _, _ in selectedSearchIndex = 0 }
+                .onKeyPress(.downArrow) { stepSearch(1, count: results.count) }
+                .onKeyPress(.upArrow) { stepSearch(-1, count: results.count) }
+                .onKeyPress(.escape) {
+                    if searchQuery.isEmpty { isSearchFocused = false }
+                    else { searchQuery = "" }
+                    return .handled
+                }
+                .onSubmit {
+                    guard results.indices.contains(selectedSearchIndex) else { return }
+                    toggleCity(results[selectedSearchIndex])
+                }
+
+            if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Text("×")
+                        .font(.mono(12, .medium))
+                        .foregroundStyle(palette.dim)
+                }
+                .buttonStyle(.plain)
             } else {
-                ForEach(Array(searchResults.enumerated()), id: \.element.id) { index, city in
-                    let alreadyAdded = isAdded(city)
-                    let isSelected = index == selectedSearchIndex
+                Text("⌘K")
+                    .font(.mono(10))
+                    .foregroundStyle(palette.faint)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 34)
+    }
 
-                    Button {
-                        selectedSearchIndex = index
-                        toggleCity(city)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Text(isSelected ? "›" : " ")
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundStyle(palette.accent)
-                                .frame(width: 8, alignment: .leading)
+    @ViewBuilder
+    private func searchResultsList(_ results: [CityTimezone]) -> some View {
+        if results.isEmpty {
+            emptyMessage("no matching timezone", padding: 24)
+        } else {
+            ForEach(Array(results.enumerated()), id: \.element.id) { index, city in
+                let alreadyAdded = prefs.cityIDs.contains(city.id)
+                let isSelected = index == selectedSearchIndex
 
-                            Text(city.code)
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(alreadyAdded ? palette.accent : (isSelected ? palette.fg : palette.dim))
-                                .frame(width: 28, alignment: .leading)
+                Button {
+                    selectedSearchIndex = index
+                    toggleCity(city)
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(isSelected ? "›" : " ")
+                            .font(.mono(11, .bold))
+                            .foregroundStyle(palette.accent)
+                            .frame(width: 8, alignment: .leading)
 
-                            Text(city.name)
-                                .font(.system(size: 12, weight: isSelected ? .medium : .regular, design: .monospaced))
-                                .foregroundStyle(palette.fg)
-                                .lineLimit(1)
+                        Text(city.code)
+                            .font(.mono(11, .semibold))
+                            .foregroundStyle(alreadyAdded ? palette.accent : (isSelected ? palette.fg : palette.dim))
+                            .frame(width: 28, alignment: .leading)
 
-                            Spacer(minLength: 4)
+                        Text(city.name)
+                            .font(.mono(12, isSelected ? .medium : .regular))
+                            .foregroundStyle(palette.fg)
+                            .lineLimit(1)
 
-                            Text(alreadyAdded ? "✓" : "+")
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(alreadyAdded ? palette.accent : palette.dim)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(isSelected ? palette.bg2 : Color.clear)
-                        .contentShape(Rectangle())
+                        Spacer(minLength: 4)
+
+                        Text(alreadyAdded ? "✓" : "+")
+                            .font(.mono(11, .semibold))
+                            .foregroundStyle(alreadyAdded ? palette.accent : palette.dim)
                     }
-                    .buttonStyle(.plain)
-                    .id("search-\(city.id)")
-                    .onHover { hovering in
-                        if hovering {
-                            selectedSearchIndex = index
-                        }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(isSelected ? palette.bg2 : Color.clear)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .id("search-\(city.id)")
+                .onHover { hovering in
+                    if hovering {
+                        selectedSearchIndex = index
                     }
                 }
             }
         }
     }
 
-    private func activeCitiesList(at date: Date) -> some View {
-        ForEach(Array(activeCities.enumerated()), id: \.element.id) { index, city in
+    private func activeCitiesList(snapshot: WorldClockSnapshotData) -> some View {
+        ForEach(Array(snapshot.cities.enumerated()), id: \.element.id) { index, city in
             let row = ClockFormatting.makeRow(
-                for: city,
-                at: date,
-                localTimeZone: .autoupdatingCurrent,
-                timeFormat: prefs.timeFormat
+                for: city, at: snapshot.date, localTimeZone: snapshot.localTimeZone, timeFormat: snapshot.timeFormat
             )
             let isHovered = hoveredCityID == city.id
 
             HStack(spacing: 8) {
                 Text("\(index + 1)")
-                    .font(.system(size: 10.5, weight: .regular, design: .monospaced))
-                    .foregroundStyle(index < previewCapacity ? palette.faint : palette.dim.opacity(0.4))
+                    .font(.mono(10.5))
+                    .foregroundStyle(index < previewFamily.cityLimit ? palette.faint : palette.dim.opacity(0.4))
                     .frame(width: 14, alignment: .trailing)
 
                 Text(city.name)
-                    .font(.system(size: 12, weight: row.isLocal ? .semibold : .regular, design: .monospaced))
+                    .font(.mono(12, row.isLocal ? .semibold : .regular))
                     .foregroundStyle(row.isLocal ? palette.accent : palette.fg)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -309,33 +282,18 @@ private struct CompanionAppView: View {
 
                 if isHovered {
                     HStack(spacing: 6) {
-                        Button { moveCity(city, offset: -1) } label: {
-                            Text("↑")
-                                .foregroundStyle(index > 0 ? palette.dim : palette.faint.opacity(0.35))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(index == 0)
-                        .help("Move up")
-
-                        Button { moveCity(city, offset: 1) } label: {
-                            Text("↓")
-                                .foregroundStyle(index < activeCities.count - 1 ? palette.dim : palette.faint.opacity(0.35))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(index == activeCities.count - 1)
-                        .help("Move down")
-
+                        moveButton(city, offset: -1, enabled: index > 0)
+                        moveButton(city, offset: 1, enabled: index + 1 < snapshot.cities.count)
                         Button { removeCity(city) } label: {
-                            Text("×")
-                                .foregroundStyle(palette.dim)
+                            Text("×").foregroundStyle(palette.dim)
                         }
-                        .buttonStyle(.plain)
                         .help("Remove \(city.name)")
                     }
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .buttonStyle(.plain)
+                    .font(.mono(12, .semibold))
                 } else {
                     Text(row.fullTimeString)
-                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                        .font(.mono(11.5, .medium))
                         .monospacedDigit()
                         .foregroundStyle(palette.dim)
                 }
@@ -350,6 +308,17 @@ private struct CompanionAppView: View {
         }
     }
 
+    private func moveButton(_ city: CityTimezone, offset: Int, enabled: Bool) -> some View {
+        Button {
+            if prefs.move(cityID: city.id, offset: offset) { persistAndReload() }
+        } label: {
+            Text(offset < 0 ? "↑" : "↓")
+                .foregroundStyle(enabled ? palette.dim : palette.faint.opacity(0.35))
+        }
+        .disabled(!enabled)
+        .help(offset < 0 ? "Move up" : "Move down")
+    }
+
     // MARK: - Right Pane: Responsive Live Preview
 
     private func previewPane(snapshot: WorldClockSnapshotData) -> some View {
@@ -357,85 +326,38 @@ private struct CompanionAppView: View {
             VStack(spacing: 0) {
                 // Size selector tabs
                 HStack(spacing: 12) {
-                    ForEach(PreviewMode.allCases) { mode in
-                        let selected = previewMode == mode
+                    ForEach(WidgetFamily.clockFamilies, id: \.self) { family in
+                        let selected = previewFamily == family
                         Button {
-                            previewMode = mode
+                            previewFamily = family
                         } label: {
-                            Text(mode.label)
-                                .font(.system(size: 11, weight: selected ? .semibold : .regular, design: .monospaced))
+                            Text(family.previewLabel)
+                                .font(.mono(11, selected ? .semibold : .regular))
                                 .foregroundStyle(selected ? palette.accent : palette.dim)
                         }
                         .buttonStyle(.plain)
                     }
                     Spacer()
-                    Text("top \(previewCapacity) cities")
-                        .font(.system(size: 10, weight: .regular, design: .monospaced))
+                    Text("top \(previewFamily.cityLimit) cities")
+                        .font(.mono(10))
                         .foregroundStyle(palette.faint)
                 }
                 .padding(.horizontal, 14)
                 .frame(height: 34)
 
-                Rectangle()
-                    .fill(palette.line)
-                    .frame(height: 1)
+                Rectangle().fill(palette.line).frame(height: 1)
 
                 GeometryReader { proxy in
                     ScrollView([.vertical, .horizontal], showsIndicators: false) {
-                        previewContent(snapshot: snapshot)
-                            .frame(
-                                minWidth: proxy.size.width,
-                                minHeight: proxy.size.height
-                            )
+                        WorldClockPreview(
+                            data: snapshot, family: previewFamily, shadowOpacity: prefs.theme.isLight ? 0.10 : 0.45
+                        )
+                        .padding(24)
+                        .frame(minWidth: proxy.size.width, minHeight: proxy.size.height)
                     }
                 }
             }
         }
-    }
-
-    private var previewCapacity: Int {
-        switch previewMode {
-        case .small: return 4
-        case .medium: return 6
-        case .large: return 8
-        }
-    }
-
-    @ViewBuilder
-    private func previewContent(snapshot: WorldClockSnapshotData) -> some View {
-        switch previewMode {
-        case .small:
-            widgetCard(width: 170, height: 170) {
-                WorldClockWidgetView(data: snapshot, family: .systemSmall)
-            }
-            .padding(24)
-
-        case .medium:
-            widgetCard(width: 360, height: 170) {
-                WorldClockWidgetView(data: snapshot, family: .systemMedium)
-            }
-            .padding(24)
-
-        case .large:
-            widgetCard(width: 360, height: 360) {
-                WorldClockWidgetView(data: snapshot, family: .systemLarge)
-            }
-            .padding(24)
-        }
-    }
-
-    private func widgetCard<Content: View>(
-        width: CGFloat,
-        height: CGFloat,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        return content()
-            .frame(width: width, height: height)
-            .background(palette.bg)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(palette.line, lineWidth: 1))
-            .shadow(color: .black.opacity(prefs.theme.isLight ? 0.10 : 0.45), radius: 14, y: 6)
     }
 
     // MARK: - Bottom Status Bar
@@ -487,7 +409,7 @@ private struct CompanionAppView: View {
                     .foregroundStyle(palette.faint)
             }
         }
-        .font(.system(size: 11, weight: .regular, design: .monospaced))
+        .font(.mono(11))
         .padding(.horizontal, 4)
     }
 
@@ -506,25 +428,17 @@ private struct CompanionAppView: View {
     }
 
     private func toggleCity(_ city: CityTimezone) {
-        let canonical = CityTimezone.canonicalID(for: city.id)
-        if isAdded(city) {
-            prefs.cityIDs.removeAll { CityTimezone.canonicalID(for: $0) == canonical }
+        // Stored IDs are normalized on load. Search and default entries already carry canonical IDs.
+        if prefs.cityIDs.contains(city.id) {
+            removeCity(city)
         } else {
-            prefs.cityIDs.append(canonical)
+            prefs.cityIDs.append(city.id)
+            persistAndReload()
         }
-        prefs.normalize()
-        persistAndReload()
     }
 
     private func removeCity(_ city: CityTimezone) {
-        let canonical = CityTimezone.canonicalID(for: city.id)
-        prefs.cityIDs.removeAll { CityTimezone.canonicalID(for: $0) == canonical }
-        prefs.normalize()
-        persistAndReload()
-    }
-
-    private func moveCity(_ city: CityTimezone, offset: Int) {
-        guard prefs.move(cityID: city.id, offset: offset) else { return }
+        prefs.cityIDs.removeAll { $0 == city.id }
         persistAndReload()
     }
 
@@ -564,7 +478,7 @@ private struct AppTUIBox<Content: View>: View {
                     .padding(.top, 6)
 
                 Text(title)
-                    .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                    .font(.mono(10.5))
                     .padding(.horizontal, 6)
                     .foregroundStyle(.clear)
                     .background(Color.black)
@@ -577,7 +491,7 @@ private struct AppTUIBox<Content: View>: View {
             VStack(spacing: 0) {
                 HStack {
                     Text(title)
-                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .font(.mono(10.5))
                         .foregroundStyle(isFocused ? palette.accent : palette.dim)
                         .padding(.horizontal, 6)
                     Spacer()

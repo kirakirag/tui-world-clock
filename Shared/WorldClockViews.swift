@@ -23,13 +23,20 @@ public struct WorldClockSnapshotData: Sendable, Equatable {
     }
 
     public func rows(limit: Int) -> [ClockRowModel] {
-        Array(cities.prefix(limit)).map { city in
-            ClockFormatting.makeRow(
-                for: city,
-                at: date,
-                localTimeZone: localTimeZone,
-                timeFormat: timeFormat
-            )
+        cities.prefix(limit).map {
+            ClockFormatting.makeRow(for: $0, at: date, localTimeZone: localTimeZone, timeFormat: timeFormat)
+        }
+    }
+}
+
+extension WidgetFamily {
+    static var clockFamilies: [WidgetFamily] { [.systemSmall, .systemMedium, .systemLarge] }
+
+    var cityLimit: Int {
+        switch self {
+        case .systemSmall: 4
+        case .systemLarge: 8
+        default: 6
         }
     }
 }
@@ -48,239 +55,149 @@ public struct WorldClockWidgetView: View {
     private var palette: TUIPalette { data.theme.palette }
     private var isFullColor: Bool { renderingMode == .fullColor }
 
-    public var body: some View {
-        let rows: [ClockRowModel] = switch family {
-        case .systemSmall: data.rows(limit: 4)
-        case .systemLarge: data.rows(limit: 8)
-        default: data.rows(limit: 6)
-        }
+    private var small: Bool { family == .systemSmall }
+    private var large: Bool { family == .systemLarge }
+    private var foreground: Color { isFullColor ? palette.fg : .primary }
+    private var accent: Color { isFullColor ? palette.accent : .primary }
+    private var dim: Color { isFullColor ? palette.dim : .secondary }
+    private var faint: Color { isFullColor ? palette.faint : .secondary }
 
+    public var body: some View {
+        let rows = data.rows(limit: family.cityLimit)
         Group {
             if rows.isEmpty {
                 Text("Click to add cities")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
+                    .foregroundStyle(dim)
             } else {
-                switch family {
-                case .systemSmall:
-                    SmallListView(rows: rows, palette: palette, isFullColor: isFullColor)
-                case .systemLarge:
-                    LargeListView(
-                        rows: rows,
-                        showMeridiem: data.timeFormat == .twelveHour,
-                        palette: palette,
-                        isFullColor: isFullColor
-                    )
-                default:
-                    MediumListView(
-                        rows: rows,
-                        showMeridiem: data.timeFormat == .twelveHour,
-                        palette: palette,
-                        isFullColor: isFullColor
-                    )
+                VStack(spacing: rowSpacing(count: rows.count)) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        if large && index > 0 {
+                            Rectangle()
+                                .fill(isFullColor ? palette.line : Color.primary.opacity(0.16))
+                                .frame(height: 0.5)
+                        }
+                        Group {
+                            if small {
+                                compactRow(row)
+                            } else if large {
+                                wideRow(row, count: rows.count)
+                                    .padding(.vertical, rows.count >= 6 ? 6 : 12)
+                                    .frame(maxHeight: rows.count >= 6 ? .infinity : nil)
+                            } else {
+                                wideRow(row, count: rows.count)
+                            }
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(row.accessibilityLabel)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(.horizontal, family == .systemSmall ? 14 : 18)
-        .padding(.vertical, family == .systemSmall ? 12 : 14)
+        .padding(.horizontal, small ? 14 : 18)
+        .padding(.vertical, small ? 12 : 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-}
 
-// MARK: - Small (4 Cities)
+    private func rowSpacing(count: Int) -> CGFloat {
+        if large { return 0 }
+        switch count {
+        case ...2: return 18
+        case 3: return small ? 14 : 15
+        case 4: return small ? 10 : 11
+        case 5: return 7.5
+        default: return 5
+        }
+    }
 
-private struct SmallListView: View {
-    let rows: [ClockRowModel]
-    let palette: TUIPalette
-    let isFullColor: Bool
+    private func compactRow(_ row: ClockRowModel) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(row.city.code)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(row.isLocal ? accent : dim)
+                .widgetAccentable(row.isLocal)
+            if let delta = row.dayDeltaLabel {
+                Text(delta)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(faint)
+            }
+            Spacer(minLength: 2)
+            time(row, size: 14.5, suffixSize: 10, spacing: 2)
+        }
+    }
 
-    var body: some View {
-        let rowSpacing: CGFloat = switch rows.count {
-        case ...2: 18
-        case 3: 14
-        default: 10
+    // Medium and large share columns. Only medium shrinks the type for dense lists.
+    private func wideRow(_ row: ClockRowModel, count: Int) -> some View {
+        let sizes: (name: CGFloat, offset: CGFloat, time: CGFloat, suffix: CGFloat) = switch (large, count) {
+        case (true, _): (15.5, 13, 17, 12)
+        case (false, 6...): (13, 11, 13.5, 10)
+        case (false, 5): (14, 11.5, 14.5, 10.5)
+        default: (15, 12.5, 16, 11.5)
+        }
+        let width: CGFloat = switch (large, data.timeFormat) {
+        case (true, .twelveHour): 84
+        case (true, .twentyFourHour): 58
+        case (false, .twelveHour): count >= 6 ? 66 : 76
+        case (false, .twentyFourHour): count >= 6 ? 46 : 52
         }
 
-        VStack(spacing: rowSpacing) {
-            ForEach(rows) { row in
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(row.city.code)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(
-                            isFullColor
-                                ? (row.isLocal ? palette.accent : palette.dim)
-                                : (row.isLocal ? Color.primary : Color.secondary)
-                        )
-                        .widgetAccentable(row.isLocal)
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(row.city.name)
+                .font(.system(size: sizes.name, weight: .semibold))
+                .foregroundStyle(row.isLocal ? accent : foreground)
+                .widgetAccentable(row.isLocal)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 6)
+            if let delta = row.dayDeltaLabel {
+                Text(delta)
+                    .font(.system(size: sizes.offset - 1, weight: .medium))
+                    .foregroundStyle(dim)
+            }
+            Text(row.offsetLabel)
+                .font(.system(size: sizes.offset, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(faint)
+                .frame(minWidth: large ? 38 : 34, alignment: .trailing)
+            time(row, size: sizes.time, suffixSize: sizes.suffix, spacing: large ? 4 : 3)
+                .frame(width: width, alignment: .trailing)
+        }
+    }
 
-                    if let delta = row.dayDeltaLabel {
-                        Text(delta)
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(isFullColor ? palette.faint : Color.secondary)
-                    }
-
-                    Spacer(minLength: 2)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(row.timeDigits)
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(isFullColor ? palette.fg : Color.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-
-                        if let meridiem = row.meridiem {
-                            Text(meridiem)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
-                        }
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(row.accessibilityLabel)
+    private func time(_ row: ClockRowModel, size: CGFloat, suffixSize: CGFloat, spacing: CGFloat) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: spacing) {
+            let digits = Text(row.timeDigits)
+                .font(.system(size: size, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(foreground)
+            if small {
+                digits.lineLimit(1).minimumScaleFactor(0.85)
+            } else {
+                digits
+            }
+            if let meridiem = row.meridiem {
+                Text(meridiem)
+                    .font(.system(size: suffixSize, weight: .medium))
+                    .foregroundStyle(dim)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 }
 
-// MARK: - Medium (Up to 6 Cities)
-
-private struct MediumListView: View {
-    let rows: [ClockRowModel]
-    let showMeridiem: Bool
-    let palette: TUIPalette
-    let isFullColor: Bool
+/// The companion app and the preview renderer use the same widget dimensions and chrome.
+struct WorldClockPreview: View {
+    let data: WorldClockSnapshotData
+    let family: WidgetFamily
+    var shadowOpacity: Double = 0.45
 
     var body: some View {
-        let isDense = rows.count >= 6
-        let isFive = rows.count == 5
-        let rowSpacing: CGFloat = switch rows.count {
-        case ...2: 18
-        case 3: 15
-        case 4: 11
-        case 5: 7.5
-        default: 5
-        }
-        let nameSize: CGFloat = isDense ? 13 : (isFive ? 14 : 15)
-        let offsetSize: CGFloat = isDense ? 11 : (isFive ? 11.5 : 12.5)
-        let timeSize: CGFloat = isDense ? 13.5 : (isFive ? 14.5 : 16)
-        let meridiemSize: CGFloat = isDense ? 10 : (isFive ? 10.5 : 11.5)
-        let timeWidth: CGFloat = showMeridiem ? (isDense ? 66 : 76) : (isDense ? 46 : 52)
-
-        VStack(spacing: rowSpacing) {
-            ForEach(rows) { row in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(row.city.name)
-                        .font(.system(size: nameSize, weight: .semibold))
-                        .foregroundStyle(
-                            isFullColor
-                                ? (row.isLocal ? palette.accent : palette.fg)
-                                : Color.primary
-                        )
-                        .widgetAccentable(row.isLocal)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-
-                    Spacer(minLength: 6)
-
-                    if let delta = row.dayDeltaLabel {
-                        Text(delta)
-                            .font(.system(size: offsetSize - 1, weight: .medium))
-                            .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
-                    }
-
-                    Text(row.offsetLabel)
-                        .font(.system(size: offsetSize, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(isFullColor ? palette.faint : Color.secondary)
-                        .frame(minWidth: 34, alignment: .trailing)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(row.timeDigits)
-                            .font(.system(size: timeSize, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(isFullColor ? palette.fg : Color.primary)
-
-                        if showMeridiem, let meridiem = row.meridiem {
-                            Text(meridiem)
-                                .font(.system(size: meridiemSize, weight: .medium))
-                                .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
-                        }
-                    }
-                    .frame(width: timeWidth, alignment: .trailing)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(row.accessibilityLabel)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-    }
-}
-
-// MARK: - Large (8 Cities)
-
-private struct LargeListView: View {
-    let rows: [ClockRowModel]
-    let showMeridiem: Bool
-    let palette: TUIPalette
-    let isFullColor: Bool
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 {
-                    Rectangle()
-                        .fill(isFullColor ? palette.line : Color.primary.opacity(0.16))
-                        .frame(height: 0.5)
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(row.city.name)
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(
-                            isFullColor
-                                ? (row.isLocal ? palette.accent : palette.fg)
-                                : Color.primary
-                        )
-                        .widgetAccentable(row.isLocal)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-
-                    Spacer(minLength: 6)
-
-                    if let delta = row.dayDeltaLabel {
-                        Text(delta)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
-                    }
-
-                    Text(row.offsetLabel)
-                        .font(.system(size: 13, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(isFullColor ? palette.faint : Color.secondary)
-                        .frame(minWidth: 38, alignment: .trailing)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(row.timeDigits)
-                            .font(.system(size: 17, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(isFullColor ? palette.fg : Color.primary)
-
-                        if showMeridiem, let meridiem = row.meridiem {
-                            Text(meridiem)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(isFullColor ? palette.dim : Color.secondary)
-                        }
-                    }
-                    .frame(width: showMeridiem ? 84 : 58, alignment: .trailing)
-                }
-                .padding(.vertical, rows.count >= 6 ? 6 : 12)
-                .frame(maxHeight: rows.count >= 6 ? .infinity : nil)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(row.accessibilityLabel)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        WorldClockWidgetView(data: data, family: family)
+            .frame(width: family == .systemSmall ? 170 : 360, height: family == .systemLarge ? 360 : 170)
+            .background(data.theme.palette.bg)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(data.theme.palette.line, lineWidth: 1))
+            .shadow(color: .black.opacity(shadowOpacity), radius: 14, y: 6)
     }
 }
